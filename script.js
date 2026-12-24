@@ -1,0 +1,75 @@
+const catalog = {
+  whey: { name: 'PERFORMANCE WHEY', detail: 'Chocolate · 1 kg', price: 2499 },
+  daily: { name: 'DAILY PROTEIN', detail: 'Vanilla · 1 kg', price: 1999 },
+  mass: { name: 'MASS GAINER', detail: 'Chocolate · 1 kg', price: 2199 }
+};
+let bag = {};
+try { bag = JSON.parse(localStorage.getItem('nutrinsports-bag') || '{}'); } catch { bag = {}; }
+if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = {};
+bag = Object.fromEntries(Object.entries(bag).filter(([id, quantity]) => catalog[id] && Number.isSafeInteger(quantity) && quantity > 0));
+const drawer = document.querySelector('.cart-drawer');
+const backdrop = document.querySelector('.cart-backdrop');
+const toggle = document.querySelector('.cart-toggle');
+const items = document.querySelector('.cart-items');
+const money = value => `₹${value.toLocaleString('en-IN')}`;
+function renderBag() {
+  const count = Object.values(bag).reduce((total, quantity) => total + quantity, 0);
+  document.querySelector('.cart-count').textContent = count;
+  document.querySelector('.drawer-count').textContent = count;
+  items.replaceChildren();
+  if (!count) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-cart';
+    empty.textContent = 'Your bag is empty. Find your fuel to get started.';
+    items.append(empty);
+  }
+  let subtotal = 0;
+  for (const [id, quantity] of Object.entries(bag)) {
+    const product = catalog[id];
+    subtotal += product.price * quantity;
+    const row = document.createElement('div');
+    row.className = 'cart-row';
+    row.innerHTML = `<div class="cart-thumb">NS</div><div class="cart-info"><h3>${product.name}</h3><p>${product.detail} · Qty ${quantity}</p><strong>${money(product.price * quantity)}</strong></div><button type="button" data-remove="${id}" aria-label="Remove ${product.name}">Remove</button>`;
+    items.append(row);
+  }
+  document.querySelector('.subtotal strong').textContent = money(subtotal);
+  try { localStorage.setItem('nutrinsports-bag', JSON.stringify(bag)); } catch { /* Bag remains usable for this visit. */ }
+}
+function setDrawer(open) {
+  drawer.classList.toggle('open', open);
+  drawer.setAttribute('aria-hidden', String(!open));
+  drawer.inert = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  backdrop.hidden = !open;
+  document.body.style.overflow = open ? 'hidden' : '';
+  if (open) document.querySelector('.cart-close').focus(); else toggle.focus();
+}
+document.querySelectorAll('.add-button').forEach(button => button.addEventListener('click', () => {
+  const id = button.dataset.id;
+  bag[id] = (bag[id] || 0) + 1;
+  renderBag();
+  setDrawer(true);
+}));
+items.addEventListener('click', event => {
+  const button = event.target.closest('[data-remove]');
+  if (button) { delete bag[button.dataset.remove]; renderBag(); }
+});
+toggle.addEventListener('click', () => setDrawer(true));
+document.querySelector('.cart-close').addEventListener('click', () => setDrawer(false));
+document.querySelector('.continue-shopping').addEventListener('click', () => setDrawer(false));
+backdrop.addEventListener('click', () => setDrawer(false));
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && drawer.classList.contains('open')) setDrawer(false); });
+const menuToggle = document.querySelector('.menu-toggle');
+const mobileNav = document.querySelector('.mobile-nav');
+menuToggle.addEventListener('click', () => {
+  const open = mobileNav.hidden;
+  mobileNav.hidden = !open;
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+});
+mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
+  mobileNav.hidden = true;
+  menuToggle.setAttribute('aria-expanded', 'false');
+  menuToggle.setAttribute('aria-label', 'Open menu');
+}));
+renderBag();
