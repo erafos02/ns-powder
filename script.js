@@ -73,3 +73,48 @@ mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', (
   menuToggle.setAttribute('aria-label', 'Open menu');
 }));
 renderBag();
+
+const hero = document.querySelector('.hero');
+const slides = [...hero.querySelectorAll('.hero-slide')];
+const heroControls = hero.querySelector('.hero-controls');
+const pauseButton = hero.querySelector('.hero-pause');
+const slideNames = ['THE DAILY GRIND', 'THE JOURNEY', 'YOUR NEXT'];
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let currentSlide = 0;
+let playing = !reducedMotion.matches;
+let timer;
+
+function showSlide(index, announce = false) {
+  hero.querySelector('.hero-index').setAttribute('aria-live', announce ? 'polite' : 'off');
+  currentSlide = (index + slides.length) % slides.length;
+  slides.forEach((slide, i) => { slide.hidden = i !== currentSlide; });
+  hero.querySelector('.hero-count').textContent = `${String(currentSlide + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+  hero.querySelector('.hero-caption').textContent = slideNames[currentSlide];
+  hero.querySelector('.hero-progress i').style.width = `${(currentSlide + 1) / slides.length * 100}%`;
+}
+function scheduleSlide() {
+  clearTimeout(timer);
+  if (playing && !hero.matches(':hover') && !hero.contains(document.activeElement) && !document.hidden) {
+    timer = setTimeout(() => { showSlide(currentSlide + 1); scheduleSlide(); }, 6000);
+  }
+}
+function updatePlayback() {
+  pauseButton.textContent = playing ? 'Ⅱ' : '▶';
+  pauseButton.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
+  hero.querySelector('.hero-index').setAttribute('aria-live', playing ? 'off' : 'polite');
+  scheduleSlide();
+}
+hero.querySelector('.hero-prev').addEventListener('click', () => { showSlide(currentSlide - 1, true); scheduleSlide(); });
+hero.querySelector('.hero-next').addEventListener('click', () => { showSlide(currentSlide + 1, true); scheduleSlide(); });
+pauseButton.addEventListener('click', () => { playing = !playing; updatePlayback(); });
+hero.addEventListener('mouseenter', scheduleSlide);
+hero.addEventListener('mouseleave', scheduleSlide);
+hero.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible') && playing) { playing = false; updatePlayback(); }
+  else scheduleSlide();
+});
+hero.addEventListener('focusout', () => setTimeout(scheduleSlide, 0));
+document.addEventListener('visibilitychange', scheduleSlide);
+reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; updatePlayback(); } });
+heroControls.hidden = false;
+updatePlayback();
