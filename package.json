@@ -1,1 +1,11 @@
-{"name":"nutrinsports-store","version":"1.0.0","private":true,"scripts":{"start":"python3 -m http.server 3000 --bind 0.0.0.0"}}
+{
+  "name": "nutrinsports-store",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "serve -l tcp://0.0.0.0:${PORT:-3000} --no-port-switching --no-clipboard ."
+  },
+  "dependencies": {
+    "serve": "14.2.8"
+  }
+}
