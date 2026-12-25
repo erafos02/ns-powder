@@ -118,3 +118,9 @@ body{background:#111;color:#f5f5f2}
 .add-button:hover{background:#f1c900;color:#111}
 @media(max-width:1100px) and (min-width:651px){.product-details{padding:16px}.product-actions{flex-wrap:wrap}.quantity-control{min-width:100px}.add-button{min-width:130px}}
 @media(max-width:650px){.product-details{padding:20px}.sale-price{font-size:23px}}
+
+/* Keep navigation available while scrolling. */
+html{scroll-padding-top:91px}
+.sticky-navigation{position:sticky;top:0;z-index:5}
+.mobile-nav{max-height:calc(100vh - 91px);overflow-y:auto}
+@media(max-width:650px){html{scroll-padding-top:72px}.mobile-nav{max-height:calc(100vh - 72px)}}
