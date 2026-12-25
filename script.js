@@ -102,6 +102,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let currentSlide = 0;
 let playing = !reducedMotion.matches;
 let timer;
+let hoveringSlideLink = false;
 
 function showSlide(index, announce = false) {
   hero.querySelector('.hero-index').setAttribute('aria-live', announce ? 'polite' : 'off');
@@ -113,7 +114,7 @@ function showSlide(index, announce = false) {
 }
 function scheduleSlide() {
   clearTimeout(timer);
-  if (playing && !(window.matchMedia('(hover: hover)').matches && hero.matches(':hover')) && !document.hidden) {
+  if (playing && !hoveringSlideLink && !document.hidden) {
     timer = setTimeout(() => { showSlide(currentSlide + 1); scheduleSlide(); }, 6000);
   }
 }
@@ -126,8 +127,16 @@ function updatePlayback() {
 hero.querySelector('.hero-prev').addEventListener('click', () => { showSlide(currentSlide - 1, true); scheduleSlide(); });
 hero.querySelector('.hero-next').addEventListener('click', () => { showSlide(currentSlide + 1, true); scheduleSlide(); });
 pauseButton.addEventListener('click', () => { playing = !playing; updatePlayback(); });
-hero.addEventListener('mouseenter', scheduleSlide);
-hero.addEventListener('mouseleave', scheduleSlide);
+// Keep slide links available under the pointer without pausing over the banner.
+function updateLinkHover(event) {
+  if (event.pointerType !== 'mouse') return;
+  hoveringSlideLink = event.type === 'pointerenter';
+  scheduleSlide();
+}
+hero.querySelectorAll('.hero-slide a').forEach(link => {
+  link.addEventListener('pointerenter', updateLinkHover);
+  link.addEventListener('pointerleave', updateLinkHover);
+});
 hero.addEventListener('focusin', event => {
   if (event.target.matches(':focus-visible') && playing) { playing = false; updatePlayback(); }
   else scheduleSlide();
