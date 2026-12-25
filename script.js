@@ -1,8 +1,3 @@
-const catalog = {
-  whey: { name: 'PERFORMANCE WHEY', detail: 'Chocolate · 1 kg', price: 2499, originalPrice: 2999 },
-  daily: { name: 'DAILY PROTEIN', detail: 'Vanilla · 1 kg', price: 1999, originalPrice: 2499 },
-  mass: { name: 'MASS GAINER', detail: 'Chocolate · 1 kg', price: 2199, originalPrice: 2799 }
-};
 let bag = {};
 try { bag = JSON.parse(localStorage.getItem('nutrinsports-bag') || '{}'); } catch { bag = {}; }
 if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = {};
@@ -53,6 +48,7 @@ function renderBag() {
     items.append(row);
   }
   document.querySelector('.subtotal strong').textContent = money(subtotal);
+  document.querySelector('.checkout').disabled = !count;
   try { localStorage.setItem('nutrinsports-bag', JSON.stringify(bag)); } catch { /* Bag remains usable for this visit. */ }
 }
 function setDrawer(open) {
@@ -77,6 +73,7 @@ items.addEventListener('click', event => {
 });
 toggle.addEventListener('click', () => setDrawer(true));
 document.querySelector('.cart-close').addEventListener('click', () => setDrawer(false));
+document.querySelector('.checkout').addEventListener('click', () => { window.location.href = 'checkout.html'; });
 document.querySelector('.continue-shopping').addEventListener('click', () => setDrawer(false));
 backdrop.addEventListener('click', () => setDrawer(false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && drawer.classList.contains('open')) setDrawer(false); });
