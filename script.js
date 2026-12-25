@@ -118,3 +118,32 @@ document.addEventListener('visibilitychange', scheduleSlide);
 reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; updatePlayback(); } });
 heroControls.hidden = false;
 updatePlayback();
+
+// Search the products shown in the lineup.
+const searchForm = document.querySelector('.search-form');
+const searchInput = document.querySelector('#product-search');
+const searchStatus = document.querySelector('.search-status');
+const searchEmpty = document.querySelector('.search-empty');
+const productCards = [...document.querySelectorAll('.product-card')];
+function filterProducts() {
+  const terms = searchInput.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let matches = 0;
+  productCards.forEach(card => {
+    const searchable = `${card.dataset.search} ${card.querySelector('.product-meta').textContent}`.toLowerCase();
+    const match = terms.every(term => searchable.includes(term));
+    card.hidden = !match;
+    if (match) matches++;
+  });
+  searchEmpty.hidden = matches > 0;
+  searchStatus.textContent = terms.length ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
+}
+searchInput.addEventListener('input', filterProducts);
+searchForm.addEventListener('submit', event => {
+  event.preventDefault();
+  filterProducts();
+  document.querySelector('#shop').scrollIntoView();
+});
+document.querySelectorAll('.category-link, a[href="#shop"], a[href="#products"]').forEach(link => link.addEventListener('click', () => {
+  searchInput.value = '';
+  filterProducts();
+}));
