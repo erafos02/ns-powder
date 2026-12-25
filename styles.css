@@ -129,6 +129,18 @@ html{scroll-padding-top:91px}
 .contact-intro{padding-top:90px;padding-bottom:72px}
 .contact-intro h1{margin:24px 0;font-size:clamp(66px,9vw,120px)}
 .contact-intro>p,.contact-heading>p{max-width:510px;color:#b5b5b5;font-size:15px;line-height:1.8}
+.contact-methods{padding-bottom:100px}
+.contact-methods-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:35px}
+.contact-methods-heading h2{font-size:clamp(48px,5vw,72px);margin-top:24px;line-height:.95}
+.contact-methods-heading p{color:#b5b5b5;font-size:12px;margin:0}
+.contact-methods-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.contact-card{display:flex;flex-direction:column;min-width:0;min-height:220px;padding:25px;background:#202020;border:1px solid #393939;transition:border-color .2s,background .2s}
+.contact-card:hover{border-color:var(--yellow);background:#262626}
+.contact-card-number{display:flex;justify-content:space-between;align-items:center;color:#aaa;font-size:10px;font-weight:700;letter-spacing:1px}
+.contact-card-number span{color:var(--yellow);font-size:22px}
+.contact-card h3{font-size:32px;margin-top:30px}
+.contact-card p{color:#b5b5b5;font-size:13px;margin:10px 0 22px}
+.contact-card strong{margin-top:auto;color:var(--yellow);font-size:14px;overflow-wrap:anywhere}
 .contact-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(40px,8vw,120px);padding-top:65px;padding-bottom:105px;border-top:1px solid #474747}
 .contact-heading h2{font-size:clamp(48px,5vw,72px);margin-top:24px;line-height:.95}
 .faq-list{border-top:1px solid #474747}
@@ -139,7 +151,7 @@ html{scroll-padding-top:91px}
 .faq-list details[open] summary::after{content:'−'}
 .faq-list summary:focus-visible{outline:3px solid #edb900;outline-offset:4px}
 .faq-list p{margin:0 30px 24px 0;color:#b5b5b5;font-size:14px;line-height:1.8}
-@media(max-width:650px){.contact-intro{padding-top:65px;padding-bottom:50px}.contact-intro h1{font-size:clamp(56px,14vw,78px);letter-spacing:-1px}.contact-content{grid-template-columns:1fr;gap:35px;padding-top:50px;padding-bottom:75px}}
+@media(max-width:650px){.contact-intro{padding-top:65px;padding-bottom:50px}.contact-intro h1{font-size:clamp(56px,14vw,78px);letter-spacing:-1px}.contact-methods{padding-bottom:75px}.contact-methods-heading{align-items:start;flex-direction:column}.contact-methods-grid{grid-template-columns:1fr;gap:12px}.contact-card{min-height:190px}.contact-card h3{margin-top:20px}.contact-content{grid-template-columns:1fr;gap:35px;padding-top:50px;padding-bottom:75px}}
 
 /* Compact featured slideshow */
 .hero{height:clamp(460px,55vw,540px);min-height:0;max-height:none}
