@@ -1,7 +1,7 @@
 const catalog = {
-  whey: { name: 'PERFORMANCE WHEY', detail: 'Chocolate · 1 kg', price: 2499 },
-  daily: { name: 'DAILY PROTEIN', detail: 'Vanilla · 1 kg', price: 1999 },
-  mass: { name: 'MASS GAINER', detail: 'Chocolate · 1 kg', price: 2199 }
+  whey: { name: 'PERFORMANCE WHEY', detail: 'Chocolate · 1 kg', price: 2499, originalPrice: 2999 },
+  daily: { name: 'DAILY PROTEIN', detail: 'Vanilla · 1 kg', price: 1999, originalPrice: 2499 },
+  mass: { name: 'MASS GAINER', detail: 'Chocolate · 1 kg', price: 2199, originalPrice: 2799 }
 };
 let bag = {};
 try { bag = JSON.parse(localStorage.getItem('nutrinsports-bag') || '{}'); } catch { bag = {}; }
@@ -12,6 +12,26 @@ const backdrop = document.querySelector('.cart-backdrop');
 const toggle = document.querySelector('.cart-toggle');
 const items = document.querySelector('.cart-items');
 const money = value => `₹${value.toLocaleString('en-IN')}`;
+const cardMoney = value => `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+document.querySelectorAll('.product-card').forEach(card => {
+  const product = catalog[card.querySelector('.add-button').dataset.id];
+  const savings = product.originalPrice - product.price;
+  card.querySelector('.discount-badge').textContent = `-${Math.round(savings / product.originalPrice * 100)}% OFF`;
+  card.querySelector('.original-price del').textContent = cardMoney(product.originalPrice);
+  card.querySelector('.sale-price').innerHTML = `<span class="sr-only">Sale price </span>${cardMoney(product.price)}`;
+  card.querySelector('.savings').textContent = `You save ${cardMoney(savings)}`;
+
+  const quantity = card.querySelector('.quantity');
+  const minus = card.querySelector('.quantity-minus');
+  const plus = card.querySelector('.quantity-plus');
+  function updateQuantity(value) {
+    quantity.textContent = value;
+    minus.disabled = value <= 1;
+    plus.disabled = value >= 99;
+  }
+  minus.addEventListener('click', () => updateQuantity(Number(quantity.textContent) - 1));
+  plus.addEventListener('click', () => updateQuantity(Number(quantity.textContent) + 1));
+});
 function renderBag() {
   const count = Object.values(bag).reduce((total, quantity) => total + quantity, 0);
   document.querySelector('.cart-count').textContent = count;
@@ -46,7 +66,8 @@ function setDrawer(open) {
 }
 document.querySelectorAll('.add-button').forEach(button => button.addEventListener('click', () => {
   const id = button.dataset.id;
-  bag[id] = (bag[id] || 0) + 1;
+  const quantity = Number(button.closest('.product-card').querySelector('.quantity').textContent);
+  bag[id] = (bag[id] || 0) + quantity;
   renderBag();
   setDrawer(true);
 }));
