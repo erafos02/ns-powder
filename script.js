@@ -116,7 +116,7 @@ function showSlide(index, announce = false) {
 }
 function scheduleSlide() {
   clearTimeout(timer);
-  if (playing && !hero.matches(':hover') && !hero.contains(document.activeElement) && !document.hidden) {
+  if (playing && !(window.matchMedia('(hover: hover)').matches && hero.matches(':hover')) && !document.hidden) {
     timer = setTimeout(() => { showSlide(currentSlide + 1); scheduleSlide(); }, 6000);
   }
 }

@@ -140,3 +140,30 @@ html{scroll-padding-top:91px}
 .faq-list summary:focus-visible{outline:3px solid #edb900;outline-offset:4px}
 .faq-list p{margin:0 30px 24px 0;color:#b5b5b5;font-size:14px;line-height:1.8}
 @media(max-width:650px){.contact-intro{padding-top:65px;padding-bottom:50px}.contact-intro h1{font-size:clamp(56px,14vw,78px);letter-spacing:-1px}.contact-content{grid-template-columns:1fr;gap:35px;padding-top:50px;padding-bottom:75px}}
+
+/* Compact featured slideshow */
+.hero{height:clamp(460px,55vw,540px);min-height:0;max-height:none}
+.hero-content{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-top:0;padding-bottom:48px}
+.hero-content h1{font-size:clamp(68px,7vw,100px);margin:20px 0 18px}
+.hero-content p{max-width:390px}
+.hero-buttons{margin-top:24px}
+.hero-index{bottom:34px}
+.hero-controls{left:auto;right:56px;bottom:22px}
+.hero-controls button{width:40px;height:40px}
+.hero-side{opacity:.8}
+.hero-bottom{display:none}
+.hero-slide:not([hidden]) .hero-image,.hero-slide:not([hidden]) .hero-content{animation:hero-enter .55s ease-out both}
+@keyframes hero-enter{from{opacity:0}to{opacity:1}}
+@media(max-width:900px){.hero-controls{right:24px}}
+@media(max-width:650px){
+  .hero{height:500px}
+  .hero-content{padding-top:0;padding-bottom:58px}
+  .hero-content h1{font-size:clamp(52px,14vw,70px);margin:18px 0 15px}
+  .hero-content p{font-size:13px;line-height:1.6;max-width:310px}
+  .hero-buttons{margin-top:20px;gap:14px}
+  .hero-index{bottom:34px}
+  .hero-index div{width:48px}
+  .hero-caption{display:none}
+  .hero-controls{left:auto;right:24px;bottom:21px}
+}
+@media(prefers-reduced-motion:reduce){.hero-slide:not([hidden]) .hero-image,.hero-slide:not([hidden]) .hero-content{animation:none}}
