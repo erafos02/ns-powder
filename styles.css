@@ -41,6 +41,13 @@ body{background:#111;color:#f5f5f2}
 .announcement,.ticker,.bottom-cta{color:#111}
 .bottom-cta h2 em{color:#423900}
 .category-nav{background:#181818;border-color:#333}
+.desktop-nav a{white-space:nowrap}
+.support-links{display:grid;grid-template-columns:repeat(3,1fr);gap:38px;padding-bottom:80px}
+.support-links>div{border-top:1px solid #474747;padding-top:20px}
+.support-links h3{font-size:26px;line-height:1}
+.support-links p{color:#b5b5b5;font-size:13px}
+@media(max-width:800px){.desktop-nav,.nav-shop{display:none}.menu-toggle{display:block}}
+@media(max-width:650px){.support-links{grid-template-columns:1fr;gap:22px;padding-bottom:60px}}
 .category-all{background:#383838}
 .kicker,.section-heading p,.sample-note,.product-meta p,.value-grid p{color:#b5b5b5}
 .kicker span,.value-grid span b{color:#f5f5f2}
