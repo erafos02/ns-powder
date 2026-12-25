@@ -20,10 +20,14 @@
 
 /* Category shortcuts */
 .category-nav{background:#fff;border-bottom:1px solid #eee}
-.category-list{display:flex;justify-content:center;gap:clamp(35px,8vw,120px);padding:22px 0 20px;overflow-x:auto;scrollbar-width:thin}
+.category-list{display:flex;gap:clamp(20px,3vw,42px);padding:22px 0 20px;overflow-x:auto;scrollbar-width:thin}
+.category-list>:first-child{margin-left:auto}
+.category-list>:last-child{margin-right:auto}
 .category-link{flex:0 0 112px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-size:14px;font-weight:700;line-height:1.2}
 .category-circle{width:96px;height:96px;flex:none;border-radius:50%;background:var(--yellow);display:grid;place-items:center;transition:transform .2s}
-.category-link:hover .category-circle{transform:translateY(-3px)}
+a.category-link:hover .category-circle{transform:translateY(-3px)}
+.category-upcoming .category-circle{background:#5b5540}
+.category-upcoming small{margin-top:-5px;color:#bdbdbd;font-size:10px;font-weight:500}
 .category-all{background:#171717}
 .category-all svg{width:40px;fill:var(--yellow)}
 .category-tub{width:49px;filter:drop-shadow(3px 5px 3px #0005);transform:rotate(-3deg)}
