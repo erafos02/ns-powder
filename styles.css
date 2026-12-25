@@ -166,3 +166,49 @@ html{scroll-padding-top:91px}
   .hero-controls{left:auto;right:24px;bottom:21px}
 }
 @media(prefers-reduced-motion:reduce){.hero-slide:not([hidden]) .hero-image,.hero-slide:not([hidden]) .hero-content{animation:none}}
+
+/* Checkout */
+.checkout{cursor:pointer;background:var(--yellow);color:#111;opacity:1}
+.checkout:disabled{cursor:not-allowed;background:#383838;color:#bdbdbd}
+.checkout-page{background:#111;color:#f5f5f2}
+.checkout-header{height:91px;padding:0 56px;border-bottom:1px solid #333;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.checkout-back{font-size:10px;font-weight:800;letter-spacing:1px}
+.checkout-back:hover{color:var(--yellow)}
+.checkout-main{padding-top:65px;padding-bottom:100px}
+.checkout-intro h1{font-size:clamp(65px,7vw,100px);margin:20px 0 14px}
+.checkout-intro p{color:#aaa;font-size:14px;margin:0}
+.checkout-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.65fr);gap:clamp(35px,7vw,100px);align-items:start;margin-top:55px}
+.checkout-section{border-top:1px solid #444;padding:28px 0 36px}
+.checkout-section-heading{display:flex;align-items:baseline;gap:18px;margin-bottom:25px}
+.checkout-section-heading span{font-size:10px;color:var(--yellow);font-weight:700}
+.checkout-section-heading h2{font-size:32px;line-height:1}
+.checkout-fields{display:grid;grid-template-columns:1fr 1fr;gap:20px;border:0;margin:0;padding:0;min-width:0}
+.checkout-fields label{display:block;font-size:12px;font-weight:700;color:#e5e5e5}
+.checkout-fields input{display:block;width:100%;height:49px;margin-top:9px;border:1px solid #555;background:#1c1c1c;color:#fff;padding:0 13px;font:14px 'DM Sans',sans-serif;border-radius:0}
+.checkout-fields input:focus-visible{outline:2px solid var(--yellow);outline-offset:1px}
+.checkout-fields input::placeholder{color:#888}
+.optional{font-weight:400;color:#aaa}
+.delivery-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;border:0;margin:0;padding:0;min-width:0}
+.delivery-options label{display:flex;align-items:flex-start;gap:12px;padding:19px;border:1px solid #555;cursor:pointer}
+.delivery-options label:has(input:checked){border-color:var(--yellow);background:#24230f}
+.delivery-options input{accent-color:var(--yellow);margin:1px 0 0}
+.delivery-options strong,.delivery-options small{display:block}
+.delivery-options strong{font-size:11px;letter-spacing:.5px}
+.delivery-options small{font-size:12px;color:#aaa;margin-top:7px}
+.checkout-notice{font-size:12px;line-height:1.6;color:#bbb}
+.place-order{width:100%;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border:0;background:var(--yellow);color:#111;font-size:11px;letter-spacing:1px;font-weight:800}
+.place-order:disabled{background:#383838;color:#bdbdbd;cursor:not-allowed}
+.order-summary{background:#1c1c1c;border:1px solid #383838;padding:28px}
+.summary-top{display:flex;justify-content:space-between;gap:12px;align-items:start;border-bottom:1px solid #444;padding-bottom:22px}
+.summary-top>div>span{font-size:9px;letter-spacing:1.4px;font-weight:700;color:#aaa}
+.summary-top h2{font-size:37px;margin-top:10px;line-height:1}
+.summary-top h2 em{color:var(--yellow)}
+.summary-top a{font-size:9px;font-weight:800;letter-spacing:.5px;white-space:nowrap}
+.summary-row{display:flex;justify-content:space-between;gap:15px;padding:22px 0;border-bottom:1px solid #383838}
+.summary-row h3{font-size:21px;line-height:1}
+.summary-row p,.order-summary>p,.summary-items>p{font-size:12px;line-height:1.6;color:#aaa}
+.summary-row p{margin:8px 0 0}
+.summary-row strong{font-size:13px;white-space:nowrap}
+.summary-total{display:flex;justify-content:space-between;padding-top:23px;font-size:12px;font-weight:800}
+.order-summary>p{margin:18px 0 0}
+@media(max-width:700px){.checkout-header{height:76px;padding:0 24px}.checkout-header .brand{width:125px}.checkout-main{padding-top:45px}.checkout-layout{grid-template-columns:1fr;gap:30px;margin-top:35px}.order-summary{grid-row:1}.checkout-fields{grid-template-columns:1fr}.checkout-intro h1{font-size:64px}.delivery-options{grid-template-columns:1fr}.checkout-section-heading h2{font-size:28px}}
