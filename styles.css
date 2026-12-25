@@ -124,3 +124,19 @@ html{scroll-padding-top:91px}
 .sticky-navigation{position:sticky;top:0;z-index:5}
 .mobile-nav{max-height:calc(100vh - 91px);overflow-y:auto}
 @media(max-width:650px){html{scroll-padding-top:72px}.mobile-nav{max-height:calc(100vh - 72px)}}
+
+/* Contact and frequently asked questions */
+.contact-intro{padding-top:90px;padding-bottom:72px}
+.contact-intro h1{margin:24px 0;font-size:clamp(66px,9vw,120px)}
+.contact-intro>p,.contact-heading>p{max-width:510px;color:#b5b5b5;font-size:15px;line-height:1.8}
+.contact-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(40px,8vw,120px);padding-top:65px;padding-bottom:105px;border-top:1px solid #474747}
+.contact-heading h2{font-size:clamp(48px,5vw,72px);margin-top:24px;line-height:.95}
+.faq-list{border-top:1px solid #474747}
+.faq-list details{border-bottom:1px solid #474747}
+.faq-list summary{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:23px 0;cursor:pointer;font-weight:700;line-height:1.4;list-style:none}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-list summary::after{content:'+';color:var(--yellow);font-size:24px;font-weight:400;line-height:1}
+.faq-list details[open] summary::after{content:'−'}
+.faq-list summary:focus-visible{outline:3px solid #edb900;outline-offset:4px}
+.faq-list p{margin:0 30px 24px 0;color:#b5b5b5;font-size:14px;line-height:1.8}
+@media(max-width:650px){.contact-intro{padding-top:65px;padding-bottom:50px}.contact-intro h1{font-size:clamp(56px,14vw,78px);letter-spacing:-1px}.contact-content{grid-template-columns:1fr;gap:35px;padding-top:50px;padding-bottom:75px}}

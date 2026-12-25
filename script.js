@@ -96,6 +96,7 @@ mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', (
 renderBag();
 
 const hero = document.querySelector('.hero');
+if (hero) {
 const slides = [...hero.querySelectorAll('.hero-slide')];
 const heroControls = hero.querySelector('.hero-controls');
 const pauseButton = hero.querySelector('.hero-pause');
@@ -139,9 +140,11 @@ document.addEventListener('visibilitychange', scheduleSlide);
 reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; updatePlayback(); } });
 heroControls.hidden = false;
 updatePlayback();
+}
 
 // Search the products shown in the lineup.
 const searchForm = document.querySelector('.search-form');
+if (searchForm) {
 const searchInput = document.querySelector('#product-search');
 const searchStatus = document.querySelector('.search-status');
 const searchEmpty = document.querySelector('.search-empty');
@@ -168,3 +171,5 @@ document.querySelectorAll('.category-link, a[href="#shop"], a[href="#products"]'
   searchInput.value = '';
   filterProducts();
 }));
+
+}
