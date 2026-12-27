@@ -13,6 +13,7 @@ function renderProduct(product) {
   card.className = 'product-card';
   card.innerHTML = `<div class="product-image"><img class="catalog-image" alt=""></div><div class="product-details"><div class="product-meta"><div><h3></h3><p></p></div></div><div class="product-pricing"><div class="price-line"><span class="original-price"><del></del></span><strong class="sale-price"></strong></div><p class="savings"></p></div><div class="product-actions"><div class="quantity-control"><button type="button" class="quantity-minus" aria-label="Decrease quantity" disabled>−</button><output class="quantity" aria-live="polite">1</output><button type="button" class="quantity-plus" aria-label="Increase quantity">+</button></div><button type="button" class="add-button">ADD TO CART <span>+</span></button></div></div>`;
   card.dataset.search = `${product.name} ${product.detail}`;
+  card.dataset.category = product.category_id || '';
   card.querySelector('h3').textContent = product.name;
   card.querySelector('.product-meta p').textContent = product.detail;
   card.querySelector('.sale-price').textContent = money(product.price);
@@ -133,6 +134,35 @@ if (trackingDetails) {
   openTrackingDetails();
 }
 
+// Categories and search work together on the current product lineup.
+let selectedCategory = '';
+async function loadCategories() {
+  const list = document.querySelector('.category-list');
+  const status = document.querySelector('.category-status');
+  if (!list) return;
+  try {
+    const rows = await supabaseRequest('categories?select=id,name,image_path&active=eq.true&order=sort_order.asc,name.asc,id.asc');
+    status.textContent = rows.length ? '' : 'Categories are coming soon.';
+    if (!rows.length) return;
+    const addButton = (label, id, imagePath) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'category-button';
+      button.setAttribute('aria-pressed', String(!id));
+      const image = document.createElement('span'); image.className = 'category-image';
+      if (imagePath) { const img = document.createElement('img'); img.src = `${supabaseConfig.url.replace(/\/$/, '')}/storage/v1/object/public/categories/${encodeURIComponent(imagePath)}`; img.alt = ''; image.append(img); }
+      else image.textContent = id ? label.charAt(0).toUpperCase() : '✳';
+      const text = document.createElement('span'); text.textContent = label; button.append(image, text);
+      button.addEventListener('click', () => {
+        selectedCategory = id; list.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        document.dispatchEvent(new Event('category-changed')); document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
+      });
+      list.append(button);
+    };
+    addButton('All categories', '', null);
+    rows.forEach(row => addButton(row.name, row.id, row.image_path));
+  } catch { status.textContent = 'Categories are unavailable right now.'; }
+}
+loadCategories();
+
 // Search the products shown in the lineup.
 const searchForm = document.querySelector('.search-form');
 if (searchForm) {
@@ -145,14 +175,15 @@ function filterProducts() {
   let matches = 0;
   document.querySelectorAll('.product-card').forEach(card => {
     const searchable = `${card.dataset.search} ${card.querySelector('.product-meta').textContent}`.toLowerCase();
-    const match = terms.every(term => searchable.includes(term));
+    const match = (!selectedCategory || card.dataset.category === selectedCategory) && terms.every(term => searchable.includes(term));
     card.hidden = !match;
     if (match) matches++;
   });
-  searchEmpty.hidden = !terms.length || matches > 0;
-  searchStatus.textContent = terms.length ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
+  searchEmpty.hidden = (!terms.length && !selectedCategory) || matches > 0;
+  searchStatus.textContent = (terms.length || selectedCategory) ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
 }
 document.addEventListener('catalog-loaded', filterProducts);
+document.addEventListener('category-changed', filterProducts);
 searchInput.addEventListener('input', filterProducts);
 searchForm.addEventListener('submit', event => {
   event.preventDefault();
