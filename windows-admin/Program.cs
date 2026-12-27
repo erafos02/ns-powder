@@ -53,7 +53,7 @@ internal sealed class AdminForm : Form
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
-    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "styles.css", "script.js", "slideshow.js", "catalog.js", "checkout.js", "supabase-config.js"];
+    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
 
     public AdminForm()
     {

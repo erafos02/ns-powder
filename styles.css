@@ -583,3 +583,42 @@ html{scroll-padding-top:91px}
   .home-page .hero-controls{bottom:22px}
   .home-page .hero-controls .hero-pause{margin-left:4px}
 }
+
+/* Store navigation and customer account */
+.header,.home-page .header{height:108px;background:#141418;border-bottom:1px solid #29292f}
+.desktop-nav{gap:clamp(24px,3vw,44px);font-size:14px;letter-spacing:0}
+.desktop-nav a{color:#a5a5ad}
+.header-actions{gap:24px}
+.header-icon{display:grid;place-items:center;color:#dedee3;padding:4px}
+.header-icon svg{display:block;width:26px;height:26px}
+.header-icon:hover{color:#ffcf19}
+.cart-toggle svg{width:26px;height:26px}
+html{scroll-padding-top:108px}
+.account-page{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.85fr);gap:clamp(40px,8vw,110px);align-items:start;min-height:520px;padding-top:80px;padding-bottom:95px}
+.account-intro .kicker span{color:#ffcf19}
+.account-intro h1{font-size:clamp(64px,7vw,95px);margin:25px 0 18px}
+.account-intro h1 em{color:#ffcf19}
+.account-intro p{color:#aaaab3;font-size:15px;line-height:1.7}
+.account-card{padding:32px;border:1px solid #303038;border-radius:16px;background:linear-gradient(135deg,#1b1b20,#111114)}
+.account-card h2{padding-bottom:20px;border-bottom:1px solid #303038;font-size:28px;line-height:1}
+.account-status{min-height:18px;margin:18px 0;color:#c2c2c9;font-size:12px;line-height:1.5}
+.account-status:empty{min-height:0;margin:18px 0 0}
+.account-card label{display:block;margin:18px 0 7px;color:#f4f4f5;font-size:12px}
+.account-card input{width:100%;height:44px;padding:0 12px;border:1px solid #3e3e46;border-radius:7px;background:#202025;color:#fff;font:14px 'DM Sans',sans-serif}
+.account-card input:focus-visible{outline:2px solid #ffcf19;outline-offset:2px}
+.account-submit,.account-create,.account-signout{width:100%;min-height:45px;border:1px solid #3e3e46;border-radius:7px;background:#1b1b20;color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px}
+.account-submit{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:25px;border-color:#ffcf19;background:#ffcf19;color:#111}
+.account-create{margin-top:10px}
+.account-submit:hover:not(:disabled){background:#ffdc4a}
+.account-create:hover:not(:disabled),.account-signout:hover:not(:disabled){border-color:#ffcf19;color:#ffcf19}
+.account-card button:disabled{opacity:.5;cursor:not-allowed}
+.account-signed-in p{color:#aaaab3;font-size:13px;overflow-wrap:anywhere}
+.account-signed-in strong{color:#fff}
+@media(max-width:800px){
+  .header,.home-page .header{height:76px;padding:0 20px;gap:12px}
+  .header .brand{width:clamp(105px,34vw,135px)}
+  .header-actions{gap:8px}
+  .header-icon svg,.cart-toggle svg{width:23px;height:23px}
+  html{scroll-padding-top:76px}
+}
+@media(max-width:700px){.account-page{grid-template-columns:1fr;gap:28px;min-height:0;padding-top:55px;padding-bottom:70px}.account-intro h1{font-size:clamp(55px,14vw,76px)}.account-card{padding:25px}}
