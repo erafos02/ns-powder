@@ -1,0 +1,256 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Globalization;
+
+namespace NutrinSports.Admin;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new AdminForm());
+    }
+}
+
+internal sealed class AdminForm : Form
+{
+    private StoreClient? client;
+    private readonly TextBox url = new() { Width = 430, PlaceholderText = "https://your-project.supabase.co" };
+    private readonly TextBox key = new() { Width = 430, PlaceholderText = "Public anon key" };
+    private readonly TextBox email = new() { Width = 280, PlaceholderText = "Admin email" };
+    private readonly TextBox password = new() { Width = 280, UseSystemPasswordChar = true, PlaceholderText = "Password" };
+    private readonly Button login = new() { Text = "Sign in", AutoSize = true };
+    private readonly Label notice = new() { AutoSize = true, ForeColor = Color.DarkRed, MaximumSize = new Size(900, 0) };
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
+    private readonly DataGridView products = Grid("Name", "Price", "Active");
+    private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
+    private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
+    private Guid? productId;
+    private readonly DataGridView orders = Grid("Date (UTC)", "Reference", "Customer", "Total", "Status");
+    private readonly TextBox orderDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill };
+    private readonly ComboBox orderStatus = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
+    private readonly TextBox folder = new() { Width = 480, ReadOnly = true };
+    private readonly ComboBox file = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
+    private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
+    private bool editorDirty, changingFile;
+    private string? currentFile;
+    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "styles.css", "script.js", "catalog.js", "checkout.js", "supabase-config.js"];
+
+    public AdminForm()
+    {
+        Text = "NutrinSports administration";
+        Width = 1250; Height = 850; MinimumSize = new Size(850, 600);
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var signIn = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(8) };
+        signIn.Controls.AddRange([new Label { Text = "Supabase URL", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, url, new Label { Text = "Anon key", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, key, email, password, login, notice]);
+        root.Controls.Add(signIn, 0, 0); root.Controls.Add(tabs, 0, 1); Controls.Add(root);
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
+        login.Click += async (_, _) => await SignIn();
+        FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
+        FormClosed += (_, _) => client?.Dispose();
+    }
+
+    private static DataGridView Grid(params string[] columns)
+    {
+        var grid = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, RowHeadersVisible = false };
+        foreach (var column in columns) grid.Columns.Add(column, column);
+        return grid;
+    }
+    private static Button Button(string text, EventHandler action)
+    {
+        var button = new Button { Text = text, AutoSize = true }; button.Click += action; return button;
+    }
+    private static void Field(FlowLayoutPanel panel, string title, Control input)
+    {
+        panel.Controls.Add(new Label { Text = title, Width = 300, AutoSize = false }); input.Width = 300; panel.Controls.Add(input);
+    }
+    private async Task Run(Func<Task> action)
+    {
+        try { notice.Text = "Working…"; await action(); notice.Text = "Ready"; }
+        catch (Exception ex) { notice.Text = ex.Message; MessageBox.Show(this, ex.Message, "Administration", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+    private async Task SignIn()
+    {
+        login.Enabled = false;
+        await Run(async () => {
+            var next = new StoreClient(url.Text, key.Text);
+            try { await next.Login(email.Text.Trim(), password.Text); }
+            catch { next.Dispose(); throw; }
+            client?.Dispose(); client = next; password.Clear(); tabs.Enabled = true;
+            await LoadProducts(); await LoadOrders();
+        });
+        login.Enabled = true;
+    }
+
+    private TabPage ProductsTab()
+    {
+        var tab = new TabPage("Products");
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadProducts)));
+        controls.Controls.Add(Button("New product", (_, _) => ClearProduct()));
+        left.Controls.Add(controls, 0, 0); left.Controls.Add(products, 0, 1);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+        Field(edit, "Name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
+        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Image URL (optional)", imageUrl); edit.Controls.Add(active);
+        edit.Controls.Add(Button("Save product", async (_, _) => await Run(SaveProduct)));
+        edit.Controls.Add(Button("Delete product", async (_, _) => await Run(DeleteProduct)));
+        edit.Controls.Add(new Label { Text = "Products already used in orders cannot be deleted. Hide them instead.", Width = 300, Height = 45 });
+        products.SelectionChanged += (_, _) => SelectProduct();
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+    }
+    private async Task LoadProducts()
+    {
+        var rows = await client!.GetAll("products", "select=*&order=name.asc,id.asc");
+        products.Rows.Clear();
+        foreach (var p in rows)
+        {
+            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", p["active"]?.ToString() ?? "");
+            products.Rows[index].Tag = p;
+        }
+        products.ClearSelection(); ClearProduct();
+    }
+    private void ClearProduct()
+    {
+        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); active.Checked = false;
+    }
+    private void SelectProduct()
+    {
+        if (products.SelectedRows.Count != 1 || products.SelectedRows[0].Tag is not JsonObject p) return;
+        productId = Guid.Parse(p["id"]!.ToString()); name.Text = p["name"]?.ToString(); detail.Text = p["detail"]?.ToString();
+        price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); imageUrl.Text = p["image_url"]?.ToString();
+        active.Checked = (bool?)p["active"] ?? false;
+    }
+    private async Task SaveProduct()
+    {
+        if (string.IsNullOrWhiteSpace(name.Text) || name.Text.Trim().Length > 150) throw new ArgumentException("Product name must contain 1–150 characters.");
+        if (!decimal.TryParse(price.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || amount < 0) throw new ArgumentException("Enter a valid price, for example 999.50.");
+        decimal? original = null;
+        if (!string.IsNullOrWhiteSpace(originalPrice.Text))
+        {
+            if (!decimal.TryParse(originalPrice.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) || parsed < amount) throw new ArgumentException("Original price must be at least the price.");
+            original = parsed;
+        }
+        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), active = active.Checked };
+        var result = await client!.Request(productId.HasValue ? $"/rest/v1/products?id=eq.{productId}" : "/rest/v1/products", productId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
+        if (result?.Count != 1) throw new InvalidOperationException("Product was not saved. Refresh and try again.");
+        await LoadProducts();
+    }
+    private async Task DeleteProduct()
+    {
+        if (!productId.HasValue) throw new InvalidOperationException("Select a product first.");
+        if (MessageBox.Show(this, "Delete this product?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var result = await client!.Request($"/rest/v1/products?id=eq.{productId}", HttpMethod.Delete, returnRepresentation: true) as JsonArray;
+        if (result?.Count != 1) throw new InvalidOperationException("Product was not deleted. Refresh and try again.");
+        await LoadProducts();
+    }
+    private TabPage OrdersTab()
+    {
+        var tab = new TabPage("Orders");
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        left.Controls.Add(Button("Refresh orders", async (_, _) => await Run(LoadOrders)), 0, 0); left.Controls.Add(orders, 0, 1);
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        right.RowStyles.Add(new RowStyle(SizeType.AutoSize)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        orderStatus.Items.AddRange(["new", "processing", "shipped", "completed", "cancelled"]);
+        actions.Controls.Add(orderStatus); actions.Controls.Add(Button("Update status", async (_, _) => await Run(UpdateStatus)));
+        right.Controls.Add(actions, 0, 0); right.Controls.Add(orderDetail, 0, 1);
+        orders.SelectionChanged += async (_, _) => await Run(ShowOrder);
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(right); tab.Controls.Add(split); return tab;
+    }
+    private async Task LoadOrders()
+    {
+        var rows = await client!.GetAll("orders", "select=*&order=created_at.desc,id.asc");
+        orders.Rows.Clear();
+        foreach (var order in rows)
+        {
+            int index = orders.Rows.Add(order["created_at"]?.ToString() ?? "", order["id"]?.ToString() ?? "", order["customer"]?["fullName"]?.ToString() ?? "", order["total"]?.ToString() ?? "", order["status"]?.ToString() ?? "");
+            orders.Rows[index].Tag = order;
+        }
+        orders.ClearSelection(); orderDetail.Clear(); orderStatus.SelectedIndex = -1;
+    }
+    private async Task ShowOrder()
+    {
+        if (orders.SelectedRows.Count != 1 || orders.SelectedRows[0].Tag is not JsonObject order) return;
+        var id = Guid.Parse(order["id"]!.ToString());
+        var status = order["status"]?.ToString() ?? "new";
+        if (!orderStatus.Items.Contains(status)) orderStatus.Items.Add(status);
+        orderStatus.SelectedItem = status;
+        orderDetail.Text = "Loading…";
+        var items = await client!.GetAll("order_items", $"select=*&order_id=eq.{id}&order=product_name.asc,product_id.asc");
+        if (orders.SelectedRows.Count != 1 || orders.SelectedRows[0].Tag is not JsonObject selected || selected["id"]?.ToString() != id.ToString()) return;
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        orderDetail.Text = "Order: " + id + Environment.NewLine + "Customer and delivery:" + Environment.NewLine +
+            order["customer"]?.ToJsonString(options) + Environment.NewLine + Environment.NewLine + "Items:" + Environment.NewLine +
+            JsonSerializer.Serialize(items, options);
+    }
+    private async Task UpdateStatus()
+    {
+        if (orders.SelectedRows.Count != 1 || orders.SelectedRows[0].Tag is not JsonObject order || orderStatus.SelectedItem is null)
+            throw new InvalidOperationException("Select an order and status first.");
+        var id = Guid.Parse(order["id"]!.ToString());
+        var result = await client!.Request($"/rest/v1/orders?id=eq.{id}", HttpMethod.Patch, new { status = orderStatus.SelectedItem.ToString() }, true) as JsonArray;
+        if (result?.Count != 1) throw new InvalidOperationException("Status was not updated. Refresh and try again.");
+        await LoadOrders();
+    }
+
+    private TabPage WebsiteTab()
+    {
+        var tab = new TabPage("Website files");
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8) };
+        controls.Controls.Add(new Label { Text = "Website folder:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }); controls.Controls.Add(folder);
+        controls.Controls.Add(Button("Choose folder", (_, _) => ChooseFolder()));
+        controls.Controls.Add(file); controls.Controls.Add(Button("Save file", (_, _) => SaveFile()));
+        controls.Controls.Add(Button("Open folder", (_, _) => { if (Directory.Exists(folder.Text)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder.Text) { UseShellExecute = true }); }));
+        controls.Controls.Add(new Label { Text = "Changes are saved locally. Deploy the website to publish them.", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        file.Items.AddRange(SiteFiles); file.SelectedIndexChanged += (_, _) => OpenFile();
+        editor.TextChanged += (_, _) => { if (!changingFile) editorDirty = true; };
+        layout.Controls.Add(controls, 0, 0); layout.Controls.Add(editor, 0, 1); tab.Controls.Add(layout); return tab;
+    }
+    private bool ConfirmDiscard() => MessageBox.Show(this, "Discard unsaved website file changes?", "Unsaved changes", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    private void ChooseFolder()
+    {
+        if (editorDirty && !ConfirmDiscard()) return;
+        using var dialog = new FolderBrowserDialog { Description = "Choose the website repository folder" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (!File.Exists(Path.Combine(dialog.SelectedPath, "index.html")) || !File.Exists(Path.Combine(dialog.SelectedPath, "catalog.js")))
+        { MessageBox.Show(this, "Choose the folder containing index.html and catalog.js."); return; }
+        folder.Text = dialog.SelectedPath; currentFile = null; editorDirty = false;
+        if (file.SelectedIndex == -1) file.SelectedIndex = 0; else OpenFile();
+    }
+    private void OpenFile()
+    {
+        if (changingFile || string.IsNullOrEmpty(folder.Text) || file.SelectedItem is not string selected) return;
+        if (editorDirty && !ConfirmDiscard())
+        {
+            changingFile = true; file.SelectedItem = currentFile; changingFile = false; return;
+        }
+        try
+        {
+            var content = File.ReadAllText(Path.Combine(folder.Text, selected));
+            changingFile = true; editor.Text = content; changingFile = false;
+            currentFile = selected; editorDirty = false;
+        }
+        catch (Exception ex)
+        {
+            changingFile = true; file.SelectedItem = currentFile; changingFile = false;
+            MessageBox.Show(this, ex.Message, "Could not open file");
+        }
+    }
+    private void SaveFile()
+    {
+        if (currentFile is null || string.IsNullOrEmpty(folder.Text)) { MessageBox.Show(this, "Choose a website folder and file first."); return; }
+        try { File.WriteAllText(Path.Combine(folder.Text, currentFile), editor.Text, new UTF8Encoding(false)); editorDirty = false; notice.Text = "File saved locally. Deploy to publish."; }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save file"); }
+    }
+}
