@@ -14,7 +14,7 @@
   <script src="catalog.js" defer></script>
   <script src="script.js" defer></script>
 </head>
-<body id="top">
+<body id="top" class="home-page">
   <div class="sticky-navigation">
   <header class="header">
     <a class="brand" href="#top" aria-label="NutrinSports home"><img src="assets/nutrinsports-logo.png" alt="NutrinSports Nutritions and Fitness Solutions"></a>
@@ -24,17 +24,6 @@
   <nav class="mobile-nav" aria-label="Mobile navigation" hidden><a href="#top">HOME</a><a href="#about">ABOUT</a><a href="products.html">PRODUCTS</a><a href="contact.html">CONTACT</a><a href="contact.html#track-order">TRACK ORDER</a></nav>
   </div>
   <main>
-    <section class="search-section" aria-label="Search products">
-      <form class="search-form wrap" role="search">
-        <label for="product-search">SEARCH PRODUCTS</label>
-        <div class="search-field">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
-          <input id="product-search" type="search" placeholder="Search products" autocomplete="off">
-          <button type="submit">SEARCH <span aria-hidden="true">↗</span></button>
-        </div>
-        <p class="search-status" role="status" aria-live="polite"></p>
-      </form>
-    </section>
     <section class="hero" aria-label="Featured stories" aria-roledescription="carousel">
       <div class="hero-slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
         <div class="hero-image hero-image-training"></div><div class="hero-overlay"></div>
@@ -56,13 +45,39 @@
       </div>
       <div class="hero-bottom"><span>SCROLL TO EXPLORE</span><span>↓</span></div>
     </section>
+    <section class="manifesto" aria-label="The NutrinSports mindset">
+      <div class="wrap manifesto-inner">
+        <p class="manifesto-label">THE NUTRINSPORTS MINDSET <span>✳</span></p>
+        <p class="manifesto-text">A LITTLE BETTER.<br><em>EVERY SINGLE DAY.</em></p>
+        <p class="manifesto-description">Your journey is yours to make. We're here for every early start, every small win, and everything that comes next.</p>
+      </div>
+    </section>
+    <section class="search-section" aria-label="Search products">
+      <form class="search-form wrap" role="search">
+        <label for="product-search">SEARCH PRODUCTS</label>
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+          <input id="product-search" type="search" placeholder="Search products" autocomplete="off">
+          <button type="submit">SEARCH <span aria-hidden="true">↗</span></button>
+        </div>
+        <p class="search-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
     <section id="shop" class="shop section-pad wrap">
       <div class="section-heading"><div><div class="kicker"><span>01 / THE LINEUP</span> <i></i> YOUR GOALS, YOUR ROUTINE</div><h2>FIND YOUR <em>FUEL.</em></h2><p>Whatever you're working towards, it starts with showing up.</p></div><a class="dark-link" href="products.html">EXPLORE ALL PRODUCTS <span>↗</span></a></div>
       <p class="catalog-status" role="status">Loading products…</p>
       <p class="search-empty" hidden>No products found. Try another search.</p>
       <div class="products" id="products"></div>
     </section>
-    <section id="about" class="story"><div class="story-photo"><div class="photo-stamp">NS<span>✳</span><small>THE WORK<br>IS WORTH IT.</small></div></div><div class="story-copy"><div class="kicker light"><span>02 / OUR MINDSET</span> <i></i> BUILT FOR THE JOURNEY</div><h2>THE WORK<br>IS <em>WORTH IT.</em></h2><p>It's the early mornings. The last rep. The choice to keep going. At NutrinSports, we believe progress is built one day at a time.</p><p>Wherever you are on your journey, we're here for the work you put in.</p><a class="button button-yellow" href="#shop">FIND YOUR FUEL <span>↗</span></a></div></section>
+    <section class="routine wrap" aria-label="Your routine">
+      <div class="routine-heading"><div class="kicker"><span>02 / THE ROUTINE</span> <i></i> MADE FOR YOUR MOMENTUM</div><h2>PROGRESS IS A <em>PRACTICE.</em></h2></div>
+      <div class="routine-grid">
+        <article><span>01 / SHOW UP</span><h3>START WHERE<br>YOU ARE.</h3><p>Every journey starts with a decision to begin.</p></article>
+        <article><span>02 / PUT IN THE WORK</span><h3>FIND YOUR<br>RHYTHM.</h3><p>Build a routine that keeps you moving forward.</p></article>
+        <article><span>03 / KEEP GOING</span><h3>MAKE IT<br>COUNT.</h3><p>Celebrate the little wins along the way.</p></article>
+      </div>
+    </section>
+    <section id="about" class="story"><div class="story-photo"><div class="photo-stamp">NS<span>✳</span><small>THE WORK<br>IS WORTH IT.</small></div></div><div class="story-copy"><div class="kicker light"><span>03 / OUR MINDSET</span> <i></i> BUILT FOR THE JOURNEY</div><h2>THE WORK<br>IS <em>WORTH IT.</em></h2><p>It's the early mornings. The last rep. The choice to keep going. At NutrinSports, we believe progress is built one day at a time.</p><p>Wherever you are on your journey, we're here for the work you put in.</p><a class="button button-yellow" href="#shop">FIND YOUR FUEL <span>↗</span></a></div></section>
     <section class="bottom-cta"><div class="wrap"><div><div class="eyebrow"><span></span> YOUR NEXT STARTS NOW</div><h2>READY TO <em>GET AFTER IT?</em></h2></div><a class="button button-dark" href="#shop">SHOP THE RANGE <span>↗</span></a></div></section>
   </main>
   <footer><div class="wrap footer-grid"><div><img src="assets/nutrinsports-logo.png" alt="NutrinSports" class="footer-logo"><p>Nutrition for the work.<br>Fuel for what's next.</p>
