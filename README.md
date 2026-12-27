@@ -14,3 +14,11 @@ The storefront reads active products and submits orders to Supabase. It does not
 Orders and their line items appear in the Supabase dashboard under `orders` and `order_items`. Public clients cannot read either table. The order function validates product availability and prices inside the database and records the product details at the time of ordering. Customers receive an order reference; the store must arrange payment and delivery separately.
 
 The cart is stored in the customer's browser. A failed catalog request leaves it intact. If an order request cannot be confirmed, retrying the same details on the checkout page uses the same order reference to avoid duplicate orders. Check the dashboard before starting a new order after an uncertain result.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1e5c9db3fb0d64f6da2b546879ed80f3fa69845e38d8acf453aae496b3160d30 -->
+
+For the Windows administration app and build instructions, see [windows-admin/README.md](windows-admin/README.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
