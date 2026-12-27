@@ -431,3 +431,33 @@ html{scroll-padding-top:91px}
   .tracking-label small{display:block;margin-top:4px;text-align:left}
   .tracking-highlights{gap:10px 16px}
 }
+
+/* Category showcase */
+.category-section{padding-top:48px;padding-bottom:20px}
+.category-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.category-heading h2{display:flex;align-items:center;gap:16px;font-size:32px;line-height:1;letter-spacing:0}
+.category-heading h2:after{content:'';width:30px;height:5px;border-radius:99px;background:#ffcf19}
+.category-explore{flex:none;padding:8px 0;border:0;background:none;color:#ffcf19;font-size:12px;font-weight:700;letter-spacing:.4px}
+.category-explore span{margin-left:8px;font-size:18px;vertical-align:-1px}
+.category-explore:hover{text-decoration:underline;text-underline-offset:4px}
+.category-status{margin:18px 0 0;color:#aaa;font-size:13px}
+.category-status:empty{display:none}
+.category-list{justify-content:flex-start;gap:clamp(18px,2vw,28px);padding:32px 0 18px;scroll-snap-type:x proximity}
+.category-list>:first-child,.category-list>:last-child{margin:0}
+.category-button{flex:0 0 clamp(130px,13vw,170px);gap:0;padding:0;color:#f5f5f2;scroll-snap-align:start}
+.category-image{width:100%;height:auto;aspect-ratio:1;padding:7px;border:2px solid #625936;border-radius:50%;background:radial-gradient(circle at 50% 40%,#34332b,#161616 72%);color:#ffcf19;font:800 50px 'Barlow Condensed',sans-serif;transition:border-color .2s,box-shadow .2s,transform .2s}
+.category-image img{border-radius:50%;object-fit:cover}
+.category-button:hover .category-image,.category-button[aria-pressed="true"] .category-image{border-color:#ffcf19;box-shadow:0 0 24px #ffcf1933;transform:translateY(-3px)}
+.category-button[aria-pressed="true"] .category-image{outline:none}
+.category-name{margin-top:17px;font:700 21px/1.05 'Barlow Condensed',sans-serif;text-transform:uppercase;overflow-wrap:anywhere}
+.category-count{min-height:17px;margin-top:7px;color:#a5a5ab;font-size:12px;font-weight:400}
+@media(max-width:650px){
+  .category-section{padding-top:40px}
+  .category-heading h2{font-size:27px;gap:10px}
+  .category-heading h2:after{width:22px}
+  .category-explore{font-size:11px}
+  .category-list{gap:18px;padding:26px 0 18px}
+  .category-button{flex-basis:135px}
+  .category-name{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){.category-image{transition:none}}

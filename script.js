@@ -136,29 +136,52 @@ if (trackingDetails) {
 
 // Categories and search work together on the current product lineup.
 let selectedCategory = '';
+let categoryCatalogReady = false;
+function updateCategoryCounts() {
+  if (!categoryCatalogReady) return;
+  const counts = Object.create(null);
+  Object.values(catalog).forEach(product => {
+    if (product.category_id) counts[product.category_id] = (counts[product.category_id] || 0) + 1;
+  });
+  document.querySelectorAll('.category-button').forEach(button => {
+    const count = counts[button.dataset.category] || 0;
+    button.querySelector('.category-count').textContent = `${count} ${count === 1 ? 'Product' : 'Products'}`;
+  });
+}
+document.addEventListener('catalog-loaded', () => {
+  categoryCatalogReady = true;
+  updateCategoryCounts();
+});
 async function loadCategories() {
   const list = document.querySelector('.category-list');
   const status = document.querySelector('.category-status');
+  const explore = document.querySelector('.category-explore');
   if (!list) return;
+  function selectCategory(id, selectedButton) {
+    selectedCategory = id;
+    explore.setAttribute('aria-pressed', String(!id));
+    list.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === selectedButton)));
+    document.dispatchEvent(new Event('category-changed'));
+    document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
+  }
+  explore.addEventListener('click', () => selectCategory('', null));
   try {
     const rows = await supabaseRequest('categories?select=id,name,image_path&active=eq.true&order=sort_order.asc,name.asc,id.asc');
     status.textContent = rows.length ? '' : 'Categories are coming soon.';
-    if (!rows.length) return;
-    const addButton = (label, id, imagePath) => {
+    rows.forEach(row => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'category-button';
-      button.setAttribute('aria-pressed', String(!id));
-      const image = document.createElement('span'); image.className = 'category-image';
-      if (imagePath) { const img = document.createElement('img'); img.src = `${supabaseConfig.url.replace(/\/$/, '')}/storage/v1/object/public/categories/${encodeURIComponent(imagePath)}`; img.alt = ''; image.append(img); }
-      else image.textContent = id ? label.charAt(0).toUpperCase() : '✳';
-      const text = document.createElement('span'); text.textContent = label; button.append(image, text);
-      button.addEventListener('click', () => {
-        selectedCategory = id; list.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-        document.dispatchEvent(new Event('category-changed')); document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
-      });
+      button.dataset.category = row.id;
+      button.setAttribute('aria-pressed', 'false');
+      const image = document.createElement('span'); image.className = 'category-image'; image.setAttribute('aria-hidden', 'true');
+      if (row.image_path) { const img = document.createElement('img'); img.src = `${supabaseConfig.url.replace(/\/$/, '')}/storage/v1/object/public/categories/${encodeURIComponent(row.image_path)}`; img.alt = ''; image.append(img); }
+      else image.textContent = row.name.charAt(0).toUpperCase();
+      const name = document.createElement('span'); name.className = 'category-name'; name.textContent = row.name;
+      const count = document.createElement('span'); count.className = 'category-count';
+      button.append(image, name, count);
+      button.addEventListener('click', () => selectCategory(row.id, button));
       list.append(button);
-    };
-    addButton('All categories', '', null);
-    rows.forEach(row => addButton(row.name, row.id, row.image_path));
+    });
+    updateCategoryCounts();
   } catch { status.textContent = 'Categories are unavailable right now.'; }
 }
 loadCategories();
