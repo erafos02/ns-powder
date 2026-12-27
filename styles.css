@@ -179,6 +179,13 @@ html{scroll-padding-top:91px}
 }
 @media(prefers-reduced-motion:reduce){.hero-slide:not([hidden]) .hero-image,.hero-slide:not([hidden]) .hero-content{animation:none}}
 
+/* Homepage contact links */
+.footer-social{display:flex;gap:10px;margin-top:20px}
+.footer-grid .footer-social a{display:grid;place-items:center;width:44px;height:44px;border:1px solid #777;color:#f5f5f2}
+.footer-grid .footer-social a:hover{border-color:var(--yellow);color:var(--yellow)}
+.footer-social svg{width:21px;height:21px}
+.footer-grid .footer-social-note{font-size:11px;margin:8px 0 0}
+
 /* Checkout */
 .checkout{cursor:pointer;background:var(--yellow);color:#111;opacity:1}
 .checkout:disabled{cursor:not-allowed;background:#383838;color:#bdbdbd}
