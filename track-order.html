@@ -15,7 +15,7 @@
   <script src="script.js" defer></script>
   <script src="track-order.js" defer></script>
 </head>
-<body id="top">
+<body id="top" class="track-order-page">
   <div class="sticky-navigation">
   <header class="header">
     <a class="brand" href="index.html#top" aria-label="NutrinSports home"><img src="assets/nutrinsports-logo.png" alt="NutrinSports Nutritions and Fitness Solutions"></a>
@@ -29,20 +29,25 @@
       <div class="kicker"><span>YOUR ORDER</span> <i></i> NUTRINSPORTS SUPPORT</div>
       <h1>TRACK YOUR <em>ORDER.</em></h1>
       <p>Enter your order reference and the phone number you used at checkout to see your order status.</p>
+      <div class="tracking-highlights">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.25l8 4.5"/></svg>Order status updates</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1M4 13h3v6H5a1 1 0 0 1-1-1v-5ZM20 13h-3v6h2a1 1 0 0 0 1-1v-5ZM20 19a3 3 0 0 1-3 3h-3"/></svg><a href="contact.html">Support assistance</a></span>
+      </div>
     </div>
     <form id="tracking-form" class="tracking-form">
       <div class="checkout-section-heading"><span>01</span><h2>ORDER DETAILS</h2></div>
       <div class="checkout-fields tracking-fields">
-        <label>Order reference <input name="reference" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" title="Enter your 11-digit order reference" placeholder="11-digit reference" required></label>
-        <label>Phone number <input name="phone" type="tel" autocomplete="tel" inputmode="tel" pattern="\+?[0-9][0-9 \-]{8,18}[0-9]" title="Enter the phone number used at checkout" maxlength="20" placeholder="Phone number used at checkout" required></label>
+        <label><span class="tracking-label">Order reference <small>11-digit reference from checkout</small></span><span class="tracking-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.25l8 4.5"/></svg><input name="reference" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" title="Enter your 11-digit order reference" placeholder="11-digit reference" required></span></label>
+        <label><span class="tracking-label">Phone number</span><span class="tracking-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5C3 13.6 10.4 21 19.5 21a1.5 1.5 0 0 0 1.5-1.5V17l-4.5-2-1.5 2c-3.3-1.5-5.5-3.7-7-7l2-1.5L7 3Z"/></svg><input name="phone" type="tel" autocomplete="tel" inputmode="tel" pattern="\+?[0-9][0-9 \-]{8,18}[0-9]" title="Enter the phone number used at checkout" maxlength="20" placeholder="Phone number used at checkout" required></span></label>
       </div>
       <div class="tracking-captcha">
         <label for="captcha-answer">Solve: <strong id="captcha-question">Loading…</strong></label>
-        <div class="captcha-input"><input id="captcha-answer" name="captchaAnswer" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off" required><button id="captcha-refresh" type="button">New question</button></div>
+        <div class="captcha-input"><input id="captcha-answer" name="captchaAnswer" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off" placeholder="Answer" required><button id="captcha-refresh" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5A7 7 0 0 0 18.4 15"/></svg>New question</button></div>
       </div>
       <p class="tracking-notice" role="status" aria-live="polite">Loading verification…</p>
       <button class="place-order" type="submit" disabled>CHECK STATUS <span aria-hidden="true">↗</span></button>
       <div class="tracking-result" hidden><span>ORDER STATUS</span><strong></strong></div>
+      <p class="tracking-help">Need help? <a href="contact.html">Contact NutrinSports</a></p>
     </form>
   </main>
   <footer><div class="wrap footer-grid"><div><img src="assets/nutrinsports-logo.png" alt="NutrinSports" class="footer-logo"><p>Nutrition for the work.<br>Fuel for what's next.</p></div><div><h4>EXPLORE</h4><a href="products.html">Shop all</a><a href="index.html#about">Our story</a></div><div><h4>THE MINDSET</h4><p>Show up.<br>Put in the work.<br>Keep going.</p></div><div class="footer-big">FUEL<br><span>YOUR NEXT.</span></div></div><div class="wrap footer-bottom"><span>© 2026 NUTRINSPORTS. ALL RIGHTS RESERVED.</span><span>MADE FOR YOUR AMBITION ✳</span></div></footer>

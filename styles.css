@@ -379,3 +379,55 @@ html{scroll-padding-top:91px}
 .captcha-input input:focus-visible{outline:2px solid var(--yellow);outline-offset:1px}
 .captcha-input button{border:1px solid #555;background:#222;color:#fff;padding:0 14px;font:12px 'DM Sans',sans-serif;cursor:pointer}
 .captcha-input button:disabled{opacity:.5;cursor:not-allowed}
+
+/* Order tracking */
+.track-order-page{background-color:#0c0d0f;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:55px 55px}
+.tracking-page{grid-template-columns:minmax(0,1fr) minmax(340px,.92fr);gap:clamp(45px,8vw,120px);align-items:center;min-height:560px;padding-top:50px;padding-bottom:70px}
+.tracking-intro .kicker{color:#a8a8b0;letter-spacing:1.2px}
+.tracking-intro .kicker span{color:#ffcf19}
+.tracking-intro .kicker i{background:#a18a36;width:24px}
+.tracking-intro h1{font-size:clamp(66px,7vw,100px);line-height:.94;letter-spacing:-1px;margin:26px 0 20px}
+.tracking-intro h1 em{display:block;color:#ffcf19}
+.tracking-intro p{max-width:460px;margin:0;color:#a8a8b0;font-size:15px;line-height:1.65}
+.tracking-highlights{display:flex;align-items:center;flex-wrap:wrap;gap:12px 26px;margin-top:24px;color:#a8a8b0;font-size:12px}
+.tracking-highlights span{display:inline-flex;align-items:center;gap:7px}
+.tracking-highlights span+span:before{content:'•';margin-right:8px;color:#71717a}
+.tracking-highlights svg,.tracking-field svg,.captcha-input svg{width:17px;height:17px;flex:none;color:#a8a8b0}
+.tracking-highlights a:hover,.tracking-help a:hover{color:#ffcf19}
+.tracking-form{min-width:0;padding:32px;border:1px solid #303037;border-radius:18px;background:linear-gradient(135deg,#1b1b20,#111114);box-shadow:0 18px 55px #0003}
+.tracking-form .checkout-section-heading{align-items:center;gap:12px;margin:0 0 28px;padding-bottom:23px;border-bottom:1px solid #303037}
+.tracking-form .checkout-section-heading span{display:grid;place-items:center;width:38px;height:30px;border:1px solid #675720;border-radius:999px;background:#3b341c;color:#ffcf19;font-size:12px}
+.tracking-form .checkout-section-heading h2{font-size:25px;letter-spacing:0}
+.tracking-fields{gap:20px}
+.tracking-fields label{font-weight:500;color:#f5f5f5}
+.tracking-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tracking-label small{font-size:10px;font-weight:400;color:#9a9aa3;text-align:right}
+.tracking-field{position:relative;display:block;margin-top:7px}
+.tracking-field svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);pointer-events:none}
+.tracking-fields input{height:42px;margin:0;padding:0 12px 0 38px;border-color:#393940;border-radius:7px;background:#202025;font-size:12px}
+.tracking-fields input::placeholder,.captcha-input input::placeholder{color:#9999a2}
+.tracking-captcha{min-height:0;margin-top:20px}
+.tracking-captcha label{font-weight:500;color:#f5f5f5}
+.tracking-captcha strong{font-size:13px;color:#ffcf19}
+.captcha-input{gap:10px;margin-top:8px}
+.captcha-input input{width:90px;height:40px;border-color:#45454d;border-radius:7px;background:#202025;font-size:12px}
+.captcha-input button{display:flex;align-items:center;gap:8px;min-height:40px;border-color:#393940;border-radius:7px;background:#151519;font-size:12px}
+.captcha-input button:hover:not(:disabled){border-color:#888}
+.tracking-notice{margin:14px 0;color:#c6c6cc;font-size:12px;line-height:1.5;min-height:0}
+.tracking-notice:empty{display:none}
+.tracking-form .place-order{height:46px;justify-content:center;gap:12px;margin-top:26px;border-radius:7px;background:#ffcf19;font-size:12px;letter-spacing:0}
+.tracking-form .place-order:disabled{background:#383838;color:#bdbdbd}
+.tracking-form .place-order:not(:disabled):hover{background:#ffdc4a}
+.tracking-result{border-color:#393940;border-radius:7px}
+.tracking-help{margin:18px 0 0;text-align:center;color:#9999a2;font-size:11px}
+.tracking-help a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){
+  .tracking-page{grid-template-columns:1fr;gap:32px;min-height:0;padding-top:56px;padding-bottom:70px}
+  .tracking-intro h1{font-size:clamp(58px,14vw,78px)}
+  .tracking-form{padding:25px 22px}
+}
+@media(max-width:400px){
+  .tracking-label{display:block}
+  .tracking-label small{display:block;margin-top:4px;text-align:left}
+  .tracking-highlights{gap:10px 16px}
+}
