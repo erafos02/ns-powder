@@ -11,15 +11,19 @@ const money = value => `₹${value.toLocaleString('en-IN', { minimumFractionDigi
 function renderProduct(product) {
   const card = document.createElement('article');
   card.className = 'product-card';
-  card.innerHTML = `<div class="product-image"><img class="catalog-image" alt=""></div><div class="product-details"><div class="product-meta"><div><h3></h3><p></p></div></div><div class="product-pricing"><div class="price-line"><span class="original-price"><del></del></span><strong class="sale-price"></strong></div><p class="savings"></p></div><div class="product-actions"><div class="quantity-control"><button type="button" class="quantity-minus" aria-label="Decrease quantity" disabled>−</button><output class="quantity" aria-live="polite">1</output><button type="button" class="quantity-plus" aria-label="Increase quantity">+</button></div><button type="button" class="add-button">ADD TO CART <span>+</span></button></div></div>`;
+  card.innerHTML = `<div class="product-image"><span class="discount-badge" hidden></span><img class="catalog-image" alt=""></div><div class="product-details"><div class="product-meta"><div><h3></h3><p></p></div></div><div class="product-pricing"><div class="price-line"><span class="original-price"><del></del></span><strong class="sale-price"></strong></div><p class="savings"></p></div><div class="product-actions"><div class="quantity-control"><button type="button" class="quantity-minus" aria-label="Decrease quantity" disabled>−</button><output class="quantity" aria-live="polite">1</output><button type="button" class="quantity-plus" aria-label="Increase quantity">+</button></div><button type="button" class="add-button">ADD TO CART <span>+</span></button></div></div>`;
   card.dataset.search = `${product.name} ${product.detail}`;
   card.dataset.category = product.category_id || '';
+  card.dataset.productId = product.id;
   card.querySelector('h3').textContent = product.name;
   card.querySelector('.product-meta p').textContent = product.detail;
   card.querySelector('.sale-price').textContent = money(product.price);
   const image = card.querySelector('.catalog-image');
   if (product.image_url) { image.src = product.image_url; image.alt = product.name; } else image.remove();
   if (product.originalPrice && product.originalPrice > product.price) {
+    const discount = Math.floor((product.originalPrice - product.price) / product.originalPrice * 100);
+    const badge = card.querySelector('.discount-badge');
+    if (discount > 0 && document.querySelector('.products-page')) { badge.textContent = `${discount}% OFF`; badge.hidden = false; }
     card.querySelector('del').textContent = money(product.originalPrice);
     card.querySelector('.savings').textContent = `You save ${money(product.originalPrice - product.price)}`;
   }
@@ -192,6 +196,8 @@ if (searchForm) {
 const searchInput = document.querySelector('#product-search');
 const searchStatus = document.querySelector('.search-status');
 const searchEmpty = document.querySelector('.search-empty');
+const productCount = document.querySelector('.product-count');
+const productSort = document.querySelector('#product-sort');
 
 function filterProducts() {
   const terms = searchInput.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -202,10 +208,27 @@ function filterProducts() {
     card.hidden = !match;
     if (match) matches++;
   });
+  if (productCount && categoryCatalogReady) productCount.textContent = `Showing ${matches} ${matches === 1 ? 'item' : 'items'}`;
   searchEmpty.hidden = (!terms.length && !selectedCategory) || matches > 0;
   searchStatus.textContent = (terms.length || selectedCategory) ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
 }
-document.addEventListener('catalog-loaded', filterProducts);
+function sortProducts() {
+  const grid = document.querySelector('#products');
+  const cards = Array.from(grid.querySelectorAll('.product-card'));
+  cards.sort((a, b) => {
+    const first = catalog[a.dataset.productId], second = catalog[b.dataset.productId];
+    const byName = first.name.localeCompare(second.name);
+    if (productSort.value === 'price-asc') return first.price - second.price || byName;
+    if (productSort.value === 'price-desc') return second.price - first.price || byName;
+    return byName;
+  });
+  cards.forEach(card => grid.append(card));
+}
+if (productSort) productSort.addEventListener('change', sortProducts);
+document.addEventListener('catalog-loaded', () => {
+  if (productSort) sortProducts();
+  filterProducts();
+});
 document.addEventListener('category-changed', filterProducts);
 searchInput.addEventListener('input', filterProducts);
 searchForm.addEventListener('submit', event => {

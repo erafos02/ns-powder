@@ -24,24 +24,29 @@
   <nav class="mobile-nav" aria-label="Mobile navigation" hidden><a href="index.html#top">HOME</a><a href="index.html#about">ABOUT</a><a aria-current="page" href="products.html">PRODUCTS</a><a href="contact.html">CONTACT</a><a href="track-order.html">TRACK ORDER</a></nav>
   </div>
   <main class="products-page">
-    <section class="search-section" aria-label="Search products">
-      <form class="search-form wrap" role="search">
-        <label for="product-search">SEARCH PRODUCTS</label>
-        <div class="search-field">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
-          <input id="product-search" type="search" placeholder="Search products" autocomplete="off">
-          <button type="submit">SEARCH <span aria-hidden="true">↗</span></button>
+    <section id="shop" class="shop wrap">
+      <div class="products-toolbar">
+        <div class="section-heading"><div><h1>FIND YOUR <em>FUEL.</em></h1><p>Whatever you're working towards, it starts with showing up.</p></div></div>
+        <div class="products-controls">
+          <div class="products-summary"><span class="product-count" aria-live="polite"></span><label for="product-sort">Sort by:</label><select id="product-sort"><option value="name">Name</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select></div>
+          <section class="category-section" aria-labelledby="category-heading">
+            <div class="category-heading"><h2 id="category-heading" class="sr-only">Filter by category</h2><button class="category-explore" type="button" aria-pressed="true">All</button></div>
+            <p class="category-status" role="status">Loading categories…</p>
+            <div class="category-list" aria-label="Filter products by category"></div>
+          </section>
         </div>
-        <p class="search-status" role="status" aria-live="polite"></p>
-      </form>
-    </section>
-    <section class="category-section wrap" aria-labelledby="category-heading">
-      <div class="category-heading"><h2 id="category-heading">SHOP BY CATEGORY</h2><button class="category-explore" type="button" aria-pressed="true">EXPLORE ALL <span aria-hidden="true">→</span></button></div>
-      <p class="category-status" role="status">Loading categories…</p>
-      <div class="category-list" aria-label="Filter products by category"></div>
-    </section>
-    <section id="shop" class="shop section-pad wrap">
-      <div class="section-heading"><div><div class="kicker"><span>01 / THE LINEUP</span> <i></i> YOUR GOALS, YOUR ROUTINE</div><h1>FIND YOUR <em>FUEL.</em></h1><p>Whatever you're working towards, it starts with showing up.</p></div></div>
+      </div>
+      <section class="search-section" aria-label="Search products">
+        <form class="search-form" role="search">
+          <label for="product-search" class="sr-only">Search products</label>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+            <input id="product-search" type="search" placeholder="Search products" autocomplete="off">
+            <button type="submit">SEARCH <span aria-hidden="true">↗</span></button>
+          </div>
+          <p class="search-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
       <p class="catalog-status" role="status">Loading products…</p>
       <p class="search-empty" hidden>No products found. Try another search.</p>
       <div class="products" id="products"></div>
