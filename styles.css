@@ -559,3 +559,27 @@ html{scroll-padding-top:91px}
   .site-footer .footer-bottom{margin-top:40px;flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){.site-footer .footer-social a{transition:none}}
+
+/* Featured slideshow */
+.home-page .hero{height:clamp(480px,53vw,700px);background-color:#0d0d0f;background-image:radial-gradient(ellipse at 85% 20%,#7e6b181c,transparent 36%),radial-gradient(ellipse at 10% 80%,#7e6b1818,transparent 34%),linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:auto,auto,56px 56px,56px 56px}
+.home-page .hero-slide{top:46%;width:min(57%,900px);height:62%;overflow:hidden;border:1px solid #404049;border-radius:16px;background:#16161a;box-shadow:0 16px 40px #0006}
+.home-page .hero-slide.is-prev{opacity:.65;transform:translate(-143%,-50%) scale(.78)}
+.home-page .hero-slide.is-next{opacity:.65;transform:translate(43%,-50%) scale(.78)}
+.home-page .hero-index,.home-page .hero-controls{background:transparent;padding:0}
+.home-page .hero-index{left:clamp(24px,4vw,56px);bottom:42px;color:#dedee1;letter-spacing:0}
+.home-page .hero-progress{width:82px;height:6px;border-radius:99px;background:#33333a;overflow:hidden}
+.home-page .hero-progress i{height:100%;border-radius:inherit;background:#ffcf19}
+.home-page .hero-caption{color:#a6a6ae;text-transform:uppercase;font-size:10px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.home-page .hero-controls{right:clamp(24px,4vw,56px);bottom:30px;gap:10px}
+.home-page .hero-controls button{width:38px;height:38px;border:1px solid #41414a;border-radius:50%;background:#202025;color:#f6f6f7}
+.home-page .hero-controls button:hover{border-color:#ffcf19;background:#ffcf19;color:#111}
+.home-page .hero-controls .hero-pause{margin-left:18px;border-color:#ffcf19;color:#ffcf19}
+.home-page .hero-controls .hero-pause[hidden]{display:none}
+@media(max-width:650px){
+  .home-page .hero{height:420px}
+  .home-page .hero-slide{top:43%;width:86%;height:62%;border-radius:12px}
+  .home-page .hero-index{bottom:35px}
+  .home-page .hero-caption{display:none}
+  .home-page .hero-controls{bottom:22px}
+  .home-page .hero-controls .hero-pause{margin-left:4px}
+}

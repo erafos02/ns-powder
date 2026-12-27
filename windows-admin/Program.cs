@@ -40,6 +40,9 @@ internal sealed class AdminForm : Form
     private readonly DataGridView slides = Grid("Title", "Order", "Visible");
     private readonly TextBox slideTitle = new(), slideLink = new(), slideOrder = new(), slideImage = new() { ReadOnly = true };
     private readonly CheckBox slideActive = new() { Text = "Visible in store", AutoSize = true };
+    private readonly CheckBox slideAutoplay = new() { Text = "Automatically advance slides", AutoSize = true, Enabled = false };
+    private readonly NumericUpDown slideInterval = new() { Minimum = 2, Maximum = 120, Value = 6, Width = 65, Enabled = false };
+    private readonly Button saveSlideSettings = new() { Text = "Save playback settings", AutoSize = true, Enabled = false };
     private Guid? slideId;
     private string? slideImagePath, selectedSlideFile;
     private readonly DataGridView orders = Grid("Date (UTC)", "Reference", "Customer", "Total", "Status");
@@ -93,8 +96,10 @@ internal sealed class AdminForm : Form
             var next = new StoreClient(url.Text, key.Text);
             try { await next.Login(email.Text.Trim(), password.Text); }
             catch { next.Dispose(); throw; }
-            client?.Dispose(); client = next; password.Clear(); tabs.Enabled = true;
-            await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides();
+            client?.Dispose(); client = next; password.Clear();
+            slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
+            tabs.Enabled = true;
+            await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings();
         });
         login.Enabled = true;
     }
@@ -249,8 +254,13 @@ internal sealed class AdminForm : Form
         var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadSlides)));
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(async () => { await LoadSlides(); await LoadSlideSettings(); })));
         controls.Controls.Add(Button("New slide", (_, _) => { slides.ClearSelection(); ClearSlide(); }));
+        controls.Controls.Add(slideAutoplay);
+        controls.Controls.Add(new Label { Text = "Seconds per slide", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        controls.Controls.Add(slideInterval);
+        controls.Controls.Add(saveSlideSettings);
+        saveSlideSettings.Click += async (_, _) => await Run(SaveSlideSettings);
         left.Controls.Add(controls, 0, 0); left.Controls.Add(slides, 0, 1);
         var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
         Field(edit, "Title / image description", slideTitle);
@@ -278,6 +288,32 @@ internal sealed class AdminForm : Form
             slides.Rows[index].Tag = slide;
         }
         slides.ClearSelection(); ClearSlide();
+    }
+    private async Task LoadSlideSettings()
+    {
+        slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
+        var rows = await client!.GetAll("slideshow_settings", "select=autoplay_enabled,interval_seconds&id=eq.true");
+        if (rows.Count != 1 || rows[0] is not JsonObject settings ||
+            settings["autoplay_enabled"] is null || settings["interval_seconds"] is null)
+            throw new InvalidOperationException("Slideshow settings are unavailable. Apply the slideshow settings migration.");
+        var seconds = (int)settings["interval_seconds"]!;
+        if (seconds < slideInterval.Minimum || seconds > slideInterval.Maximum)
+            throw new InvalidOperationException("Slideshow interval is outside the supported range.");
+        slideAutoplay.Checked = (bool)settings["autoplay_enabled"]!;
+        slideInterval.Value = seconds;
+        slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = true;
+    }
+    private async Task SaveSlideSettings()
+    {
+        saveSlideSettings.Enabled = false;
+        try
+        {
+            var payload = new { autoplay_enabled = slideAutoplay.Checked, interval_seconds = (int)slideInterval.Value };
+            var result = await client!.Request("/rest/v1/slideshow_settings?id=eq.true", HttpMethod.Patch, payload, true) as JsonArray;
+            if (result?.Count != 1) throw new InvalidOperationException("Slideshow settings were not saved. Refresh and try again.");
+            await LoadSlideSettings();
+        }
+        finally { saveSlideSettings.Enabled = slideAutoplay.Enabled; }
     }
     private void ClearSlide()
     {

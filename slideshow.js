@@ -11,6 +11,17 @@
   }
   if (!Array.isArray(entries) || !entries.length) return;
 
+  // Fail closed when settings cannot be read: visitors can still browse slides manually.
+  let settings;
+  try {
+    const rows = await supabaseRequest('slideshow_settings?select=autoplay_enabled,interval_seconds&id=eq.true');
+    if (Array.isArray(rows) && rows.length === 1 && typeof rows[0].autoplay_enabled === 'boolean' &&
+        Number.isInteger(rows[0].interval_seconds) && rows[0].interval_seconds >= 2 && rows[0].interval_seconds <= 120) settings = rows[0];
+  } catch (error) {
+    console.error('Unable to load slideshow settings', error);
+  }
+  const autoplayEnabled = settings?.autoplay_enabled === true;
+  const intervalMs = (settings?.interval_seconds || 6) * 1000;
   const container = hero.querySelector('.hero-slides');
   const controls = hero.querySelector('.hero-controls');
   const index = hero.querySelector('.hero-index');
@@ -43,7 +54,8 @@
     return slide;
   });
   let current = 0;
-  let playing = !reducedMotion.matches;
+  let playing = autoplayEnabled && !reducedMotion.matches;
+  pause.hidden = !autoplayEnabled;
   let hover = false;
   let timer;
   function show(next, announce = false) {
@@ -58,12 +70,12 @@
     });
     index.setAttribute('aria-live', announce ? 'polite' : 'off');
     hero.querySelector('.hero-count').textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
-    hero.querySelector('.hero-caption').textContent = entries[current].title;
+    hero.querySelector('.hero-caption').textContent = `NEXT: ${entries[(current + 1) % entries.length].title}`;
     hero.querySelector('.hero-progress i').style.width = `${(current + 1) / slides.length * 100}%`;
   }
   function schedule() {
     clearTimeout(timer);
-    if (playing && !hover && !document.hidden && slides.length > 1) timer = setTimeout(() => { show(current + 1); schedule(); }, 6000);
+    if (playing && !hover && !document.hidden && slides.length > 1) timer = setTimeout(() => { show(current + 1); schedule(); }, intervalMs);
   }
   function playback() {
     pause.textContent = playing ? 'Ⅱ' : '▶';
@@ -72,7 +84,7 @@
   }
   hero.querySelector('.hero-prev').addEventListener('click', () => { show(current - 1, true); schedule(); });
   hero.querySelector('.hero-next').addEventListener('click', () => { show(current + 1, true); schedule(); });
-  pause.addEventListener('click', () => { playing = !playing; playback(); });
+  pause.addEventListener('click', () => { if (autoplayEnabled) { playing = !playing; playback(); } });
   container.addEventListener('pointerover', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = true; schedule(); } });
   container.addEventListener('pointerout', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = false; schedule(); } });
   hero.addEventListener('focusin', event => { if (event.target.matches(':focus-visible') && playing) { playing = false; playback(); } });
