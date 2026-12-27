@@ -92,6 +92,19 @@ mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', (
 }));
 renderBag();
 
+// Keep the tracking answer visible when returning to its navigation link.
+const trackingDetails = document.getElementById('track-order');
+if (trackingDetails) {
+  function openTrackingDetails() {
+    if (window.location.hash === '#track-order') trackingDetails.open = true;
+  }
+  window.addEventListener('hashchange', openTrackingDetails);
+  document.querySelectorAll('a[href="contact.html#track-order"]').forEach(link => {
+    link.addEventListener('click', () => { trackingDetails.open = true; });
+  });
+  openTrackingDetails();
+}
+
 const hero = document.querySelector('.hero');
 if (hero) {
 const slides = [...hero.querySelectorAll('.hero-slide')];

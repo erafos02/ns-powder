@@ -224,3 +224,11 @@ html{scroll-padding-top:91px}
 .summary-total{display:flex;justify-content:space-between;padding-top:23px;font-size:12px;font-weight:800}
 .order-summary>p{margin:18px 0 0}
 @media(max-width:700px){.checkout-header{height:76px;padding:0 24px}.checkout-header .brand{width:125px}.checkout-main{padding-top:45px}.checkout-layout{grid-template-columns:1fr;gap:30px;margin-top:35px}.order-summary{grid-row:1}.checkout-fields{grid-template-columns:1fr}.checkout-intro h1{font-size:64px}.delivery-options{grid-template-columns:1fr}.checkout-section-heading h2{font-size:28px}}
+
+/* Center the main links independently of the logo and cart. */
+@media(min-width:801px){
+  .header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0}
+  .header .brand{width:min(180px,100%)}
+  .header-actions{justify-self:end}
+}
+@media(min-width:801px) and (max-width:900px){.header .brand{width:min(160px,100%)}}
