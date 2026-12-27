@@ -244,3 +244,92 @@ html{scroll-padding-top:91px}
 .products-page .section-heading h1{font-size:clamp(56px,6vw,88px);letter-spacing:-.8px;margin:22px 0 0}
 .catalog-image{position:relative;z-index:1;max-width:85%;max-height:85%;object-fit:contain}
 .catalog-status{font-size:13px;color:#777;margin:36px 0 14px}
+
+/* Homepage: an editorial layout built around movement and routine. */
+.home-page{background:#101110}
+.home-page .header{background:#101110;border-bottom:1px solid #ffffff18}
+.home-page .hero{height:min(760px,calc(100svh - 91px));min-height:600px}
+.home-page .hero-image{filter:grayscale(20%);background-position:center 48%}
+.home-page .hero-overlay{background:linear-gradient(90deg,#101110 0%,#101110d9 32%,#10111040 75%),linear-gradient(0deg,#101110a6,transparent 45%)}
+.home-page .hero-content{padding-bottom:65px}
+.home-page .hero-content h1{font-size:clamp(90px,11vw,160px);letter-spacing:-2px;line-height:.82;margin:28px 0}
+.home-page .hero-content p{font-size:15px;max-width:390px;line-height:1.8}
+.home-page .hero-buttons{margin-top:34px}
+.home-page .button{transition:transform .25s,background-color .25s,color .25s}
+.home-page .button:hover{transform:translateY(-3px)}
+.home-page .hero-index{bottom:38px}
+.home-page .hero-controls{bottom:27px}
+.manifesto{background:#eae9df;color:#161714;padding:72px 0}
+.manifesto-inner{display:grid;grid-template-columns:.8fr 1.5fr .8fr;align-items:end;gap:40px}
+.manifesto-label{align-self:start;font-size:10px;font-weight:800;letter-spacing:1.6px;line-height:1.7;margin:0}
+.manifesto-label span{display:block;font-size:30px;margin-top:22px}
+.manifesto-text{font:800 clamp(48px,5.2vw,76px)/.9 'Barlow Condensed',Impact,sans-serif;letter-spacing:-1px;margin:0}
+.manifesto-text em{font-style:normal;color:#77796d}
+.manifesto-description{font-size:13px;line-height:1.8;color:#4e514b;margin:0;max-width:280px}
+.home-page .search-section{padding:35px 0 0;background:#101110;border:0}
+.home-page .search-form{max-width:1390px}
+.home-page .search-field{background:#1b1d1a;border-color:#44483f}
+.home-page .shop{padding-top:75px;padding-bottom:115px}
+.home-page .section-heading h2 em{color:var(--yellow)}
+.home-page .section-heading p{color:#b7b9b1}
+.home-page .catalog-status{color:#b7b9b1;margin-top:45px}
+.home-page .product-card{background:#1b1d1a;border-color:#35382f}
+.home-page .product-card[hidden]{display:none}
+.home-page .product-image{background:#292d25}
+.home-page .product-card{transition:transform .3s,border-color .3s}
+.home-page .product-card:hover{transform:translateY(-6px);border-color:#777e68}
+.routine{padding:105px 0 120px;border-top:1px solid #3a3d35}
+.routine-heading h2{max-width:720px;margin-top:25px}
+.routine-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:55px}
+.routine-grid article{min-height:245px;padding:27px;background:#1d201b;border:1px solid #34382e}
+.routine-grid article:nth-child(2){background:#292d24}
+.routine-grid article:nth-child(3){background:#d7e14a;color:#141611;border-color:#d7e14a}
+.routine-grid span{font-size:10px;font-weight:800;letter-spacing:1.3px;color:#a9ad9e}
+.routine-grid article:last-child span{color:#3b4028}
+.routine-grid h3{font-size:38px;line-height:.95;margin:45px 0 15px}
+.routine-grid p{font-size:13px;line-height:1.6;color:#b7baaf;margin:0}
+.routine-grid article:last-child p{color:#41452c}
+.home-page .story{min-height:650px;background:#20231e}
+.home-page .story-photo{filter:grayscale(25%)}
+.home-page .story-copy{padding-top:100px;padding-bottom:100px}
+.home-page .story h2{font-size:clamp(62px,7vw,104px)}
+.home-page .bottom-cta{padding:90px 0}
+.home-page footer{background:#101110}
+.reveal-ready{opacity:0;transform:translateY(32px);transition:opacity .75s ease,transform .75s cubic-bezier(.2,.7,.2,1)}
+.reveal-ready.is-visible,.reveal-ready:focus-within{opacity:1;transform:none}
+@media(max-width:900px){
+  .manifesto-inner{grid-template-columns:1fr 1.4fr;gap:30px}
+  .manifesto-description{grid-column:2}
+  .routine-grid{gap:12px}
+  .routine-grid article{padding:22px}
+}
+@media(max-width:650px){
+  .home-page .hero{height:calc(100svh - 72px);min-height:570px;max-height:750px}
+  .home-page .hero-image{background-position:57% center}
+  .home-page .hero-overlay{background:linear-gradient(90deg,#101110ed 0%,#101110a8 55%,#10111045),linear-gradient(0deg,#101110b5,transparent 55%)}
+  .home-page .hero-content{padding-bottom:80px}
+  .home-page .hero-content h1{font-size:clamp(65px,16vw,100px);margin:24px 0}
+  .home-page .hero-content p{font-size:14px}
+  .home-page .hero-buttons{margin-top:27px}
+  .home-page .hero-index{bottom:33px}
+  .home-page .hero-controls{bottom:22px}
+  .manifesto{padding:55px 0}
+  .manifesto-inner{display:block}
+  .manifesto-label span{display:inline;margin:0 0 0 8px;font-size:18px}
+  .manifesto-text{font-size:clamp(46px,11vw,68px);margin:30px 0 20px}
+  .manifesto-description{max-width:340px}
+  .home-page .search-section{padding-top:24px}
+  .home-page .shop{padding-top:60px;padding-bottom:80px}
+  .routine{padding:75px 0 80px}
+  .routine-grid{grid-template-columns:1fr;margin-top:35px}
+  .routine-grid article{min-height:180px}
+  .routine-grid h3{margin-top:30px}
+  .home-page .story{min-height:0}
+  .home-page .story-copy{padding:70px 24px 80px}
+  .home-page .bottom-cta{padding:65px 0}
+}
+@media(prefers-reduced-motion:reduce){
+  .reveal-ready,.reveal-ready.is-visible{opacity:1;transform:none;transition:none}
+  .home-page .button,.home-page .product-card{transition:none}
+  .home-page .button:hover,.home-page .product-card:hover{transform:none}
+}

@@ -221,3 +221,20 @@ document.querySelectorAll('.category-link, a[href="#shop"], a[href="#products"]'
 }));
 
 }
+
+// Reveal homepage sections as they enter the viewport, while keeping the page
+// visible when motion is reduced or IntersectionObserver is unavailable.
+if (document.body.classList.contains('home-page') && 'IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const revealObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.manifesto-inner, .shop .section-heading, .routine-heading, .routine-grid article, .story-photo, .story-copy, .bottom-cta .wrap').forEach(element => {
+    element.classList.add('reveal-ready');
+    revealObserver.observe(element);
+  });
+}
