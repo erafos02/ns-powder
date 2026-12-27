@@ -19,15 +19,25 @@ The Windows app manages Supabase products and orders and edits the website sourc
    To revoke access, delete the corresponding row from `public.store_admins`. Administrators can see customer and delivery details and manage products and order status. Ordinary authenticated users cannot do so.
 4. Start the app, enter the project URL and **public anon key** from `supabase-config.js`, then sign in. Do not use the service-role or secret key. Credentials are kept in memory only and must be entered again on restart. Internet access is required for database administration.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6bd621950e6aec7a80374918222926f5a1920a8e0c38a46b2be24a357ebb73a5 -->
+
 ## Build on Windows
 
-Install the .NET 10 SDK on Windows x64. Open PowerShell in the repository root and run this single command:
+Download the repository version containing the `windows-admin` folder, extract it, and open PowerShell in that repository folder. Run:
 
 ```powershell
-dotnet publish .\windows-admin\NutrinSports.Admin.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\windows-admin\publish
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-admin\build.ps1
 ```
 
-Run `windows-admin\publish\NutrinSports.Admin.exe`. The executable includes the .NET runtime; the app still requires an internet connection for Supabase. Building downloads .NET dependencies from NuGet on the first build. For other Windows architectures, change the runtime identifier and use a suitable SDK.
+The script finds an installed .NET 10 SDK or downloads Microsoft's signed installer and installs the SDK for the current Windows user under `%LOCALAPPDATA%\NutrinSports\dotnet`. It does not change the system PATH. The first build requires internet access to Microsoft and NuGet. The execution policy bypass applies only to the build process.
+
+Run `windows-admin\publish\NutrinSports.Admin.exe` when the build finishes. The executable includes the .NET runtime; the app still requires an internet connection for Supabase. This command builds for Windows x64.
+
+If you see `dotnet is not recognized` when running `dotnet publish` directly, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and reopen PowerShell, or use the build command above. If PowerShell cannot find `build.ps1`, download the version of the repository containing the `windows-admin` folder and run the command from that extracted folder.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Use
 
