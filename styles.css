@@ -333,3 +333,17 @@ html{scroll-padding-top:91px}
   .home-page .button,.home-page .product-card{transition:none}
   .home-page .button:hover,.home-page .product-card:hover{transform:none}
 }
+
+/* Presentation deck: the active artwork sits between its neighbours. */
+.hero[hidden],.hero-index[hidden]{display:none}
+.hero{background:#0c0f14}
+.hero-slide{inset:auto;top:47%;left:50%;width:min(72%,960px);height:72%;opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(.8);transition:transform .8s ease,opacity .8s ease,visibility 0s linear .8s}
+.hero-slide.is-active,.hero-slide.is-prev,.hero-slide.is-next{visibility:visible;transition:transform .8s ease,opacity .8s ease}
+.hero-slide.is-active{opacity:1;z-index:1;transform:translate(-50%,-50%) scale(1)}
+.hero-slide.is-prev{opacity:.48;transform:translate(-115%,-50%) scale(.78)}
+.hero-slide.is-next{opacity:.48;transform:translate(15%,-50%) scale(.78)}
+.hero-slide img{display:block;width:100%;height:100%;object-fit:contain}
+.hero-slide a{display:block;width:100%;height:100%}
+.hero-index,.hero-controls{background:#111b;padding:8px}
+@media(max-width:650px){.hero-slide{width:86%;height:70%}}
+@media(prefers-reduced-motion:reduce){.hero-slide,.hero-slide.is-active,.hero-slide.is-prev,.hero-slide.is-next{transition:none}}

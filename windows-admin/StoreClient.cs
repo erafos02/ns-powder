@@ -57,7 +57,7 @@ internal sealed class StoreClient : IDisposable
             throw new InvalidOperationException("This account is not a store administrator. Check the setup instructions.");
     }
 
-    public async Task<JsonNode?> Request(string path, HttpMethod method, object? body = null, bool returnRepresentation = false)
+    private async Task EnsureSession()
     {
         if (DateTimeOffset.UtcNow >= expiresAt.AddMinutes(-1))
         {
@@ -69,7 +69,32 @@ internal sealed class StoreClient : IDisposable
             }
             finally { refreshLock.Release(); }
         }
+    }
+
+    public async Task<JsonNode?> Request(string path, HttpMethod method, object? body = null, bool returnRepresentation = false)
+    {
+        await EnsureSession();
         return await Send(path, method, body, true, returnRepresentation);
+    }
+
+    public async Task<string> UploadSlide(string filePath)
+    {
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+        var mediaType = extension switch { ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => throw new ArgumentException("Choose a JPG, PNG or WebP image.") };
+        if (extension == ".jpeg") extension = ".jpg";
+        var info = new FileInfo(filePath);
+        if (!info.Exists || info.Length == 0 || info.Length > 10485760) throw new ArgumentException("Image must be between 1 byte and 10 MB.");
+        await EnsureSession();
+        string objectName = Guid.NewGuid().ToString() + extension;
+        using var request = new HttpRequestMessage(HttpMethod.Post, url + "/storage/v1/object/slides/" + objectName);
+        request.Headers.Add("apikey", key);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var stream = File.OpenRead(filePath);
+        request.Content = new StreamContent(stream);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"Image upload failed ({(int)response.StatusCode}). Check storage setup and permissions.");
+        return objectName;
     }
 
     public async Task<List<JsonObject>> GetAll(string table, string query)

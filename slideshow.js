@@ -1,0 +1,86 @@
+// Slides are maintained by store administrators. An empty or unavailable list hides the carousel.
+(async function () {
+  const hero = document.querySelector('.hero');
+  if (!hero) return;
+  let entries;
+  try {
+    entries = await supabaseRequest('slides?select=title,image_path,link_url&active=eq.true&order=sort_order.asc,id.asc');
+  } catch (error) {
+    console.error('Unable to load slides', error);
+    return;
+  }
+  if (!Array.isArray(entries) || !entries.length) return;
+
+  const container = hero.querySelector('.hero-slides');
+  const controls = hero.querySelector('.hero-controls');
+  const index = hero.querySelector('.hero-index');
+  const pause = hero.querySelector('.hero-pause');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const base = window.SUPABASE_CONFIG.url.replace(/\/$/, '');
+  const slides = entries.map((entry, i) => {
+    const slide = document.createElement('div');
+    slide.className = 'hero-slide';
+    slide.setAttribute('role', 'group');
+    slide.setAttribute('aria-roledescription', 'slide');
+    slide.setAttribute('aria-label', `${i + 1} of ${entries.length}`);
+    const image = document.createElement('img');
+    image.src = `${base}/storage/v1/object/public/slides/${encodeURIComponent(entry.image_path)}`;
+    image.alt = entry.title;
+    let target = slide;
+    // Only ordinary website links are allowed, including site-relative paths and fragments.
+    if (entry.link_url) {
+      try {
+        const url = new URL(entry.link_url, window.location.href);
+        if (url.protocol === 'https:' || url.protocol === 'http:') {
+          target = document.createElement('a');
+          target.href = url.href;
+          slide.append(target);
+        }
+      } catch (_) { /* Invalid links are ignored. */ }
+    }
+    target.append(image);
+    container.append(slide);
+    return slide;
+  });
+  let current = 0;
+  let playing = !reducedMotion.matches;
+  let hover = false;
+  let timer;
+  function show(next, announce = false) {
+    current = (next + slides.length) % slides.length;
+    slides.forEach((slide, i) => {
+      const active = i === current;
+      slide.classList.toggle('is-active', active);
+      slide.classList.toggle('is-prev', slides.length > 2 && i === (current - 1 + slides.length) % slides.length);
+      slide.classList.toggle('is-next', slides.length > 1 && i === (current + 1) % slides.length);
+      slide.inert = !active;
+      slide.setAttribute('aria-hidden', String(!active));
+    });
+    index.setAttribute('aria-live', announce ? 'polite' : 'off');
+    hero.querySelector('.hero-count').textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    hero.querySelector('.hero-caption').textContent = entries[current].title;
+    hero.querySelector('.hero-progress i').style.width = `${(current + 1) / slides.length * 100}%`;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (playing && !hover && !document.hidden && slides.length > 1) timer = setTimeout(() => { show(current + 1); schedule(); }, 6000);
+  }
+  function playback() {
+    pause.textContent = playing ? 'Ⅱ' : '▶';
+    pause.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
+    schedule();
+  }
+  hero.querySelector('.hero-prev').addEventListener('click', () => { show(current - 1, true); schedule(); });
+  hero.querySelector('.hero-next').addEventListener('click', () => { show(current + 1, true); schedule(); });
+  pause.addEventListener('click', () => { playing = !playing; playback(); });
+  container.addEventListener('pointerover', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = true; schedule(); } });
+  container.addEventListener('pointerout', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = false; schedule(); } });
+  hero.addEventListener('focusin', event => { if (event.target.matches(':focus-visible') && playing) { playing = false; playback(); } });
+  document.addEventListener('visibilitychange', schedule);
+  reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; playback(); } });
+  controls.hidden = slides.length < 2;
+  index.hidden = slides.length < 2;
+  show(0);
+  hero.hidden = false;
+  playback();
+})();
