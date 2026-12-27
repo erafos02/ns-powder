@@ -1,8 +1,20 @@
-const catalog = {
-  whey: { name: 'PERFORMANCE WHEY', detail: 'Chocolate · 1 kg', price: 2499, originalPrice: 2999 },
-  daily: { name: 'DAILY PROTEIN', detail: 'Vanilla · 1 kg', price: 1999, originalPrice: 2499 },
-  mass: { name: 'MASS GAINER', detail: 'Chocolate · 1 kg', price: 2199, originalPrice: 2799 },
-  'whey-vanilla': { name: 'PERFORMANCE WHEY VANILLA', detail: 'Vanilla · 1 kg', price: 2499, originalPrice: 2999 },
-  'daily-chocolate': { name: 'DAILY PROTEIN CHOCOLATE', detail: 'Chocolate · 1 kg', price: 1999, originalPrice: 2499 },
-  'mass-vanilla': { name: 'MASS GAINER VANILLA', detail: 'Vanilla · 1 kg', price: 2199, originalPrice: 2799 }
-};
+const catalog = Object.create(null);
+const supabaseConfig = window.SUPABASE_CONFIG;
+
+async function supabaseRequest(path, options = {}) {
+  if (!supabaseConfig?.url || !supabaseConfig?.anonKey) throw new Error('Store is not configured');
+  const response = await fetch(`${supabaseConfig.url.replace(/\/$/, '')}/rest/v1/${path}`, {
+    ...options,
+    headers: { apikey: supabaseConfig.anonKey, Authorization: `Bearer ${supabaseConfig.anonKey}`, 'Content-Type': 'application/json', ...options.headers }
+  });
+  if (!response.ok) throw new Error('Store request failed');
+  return response.json();
+}
+
+async function loadCatalog() {
+  const products = await supabaseRequest('products?select=id,name,detail,price,original_price,image_url&active=eq.true&order=name.asc');
+  for (const product of products) {
+    catalog[product.id] = { ...product, price: Number(product.price), originalPrice: product.original_price == null ? null : Number(product.original_price) };
+  }
+  return products;
+}

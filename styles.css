@@ -242,3 +242,5 @@ html{scroll-padding-top:91px}
 
 /* Dedicated products page */
 .products-page .section-heading h1{font-size:clamp(56px,6vw,88px);letter-spacing:-.8px;margin:22px 0 0}
+.catalog-image{position:relative;z-index:1;max-width:85%;max-height:85%;object-fit:contain}
+.catalog-status{font-size:13px;color:#777;margin:36px 0 14px}
