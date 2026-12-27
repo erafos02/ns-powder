@@ -72,6 +72,18 @@ Spaces and hyphens in phone numbers are ignored; include the same country code u
 
 <!-- coderabbit-ai-generated-section:v1:1e5c9db3fb0d64f6da2b546879ed80f3fa69845e38d8acf453aae496b3160d30 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7ee1f9ae1a51e0e5d762ae5eda00fc1a5a092d50a81a1a49924af464922812ad -->
+
 For the Windows administration app and build instructions, see [windows-admin/README.md](windows-admin/README.md).
+
+## Customer accounts
+
+Customer sign-in uses Supabase Auth with email and password. Enable the email provider and, if customers should create accounts, enable sign-ups in the project’s Auth settings. Add the deployed `account.html` URL to the allowed redirect URLs for email confirmation. Customers can still check out and track orders using their order reference and phone number.
+
+The browser client is served from `assets/vendor/supabase-2.121.0.js`; when updating `@supabase/supabase-js`, update that file and its license from the installed package before deploying.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
