@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111111">
+  <meta name="description" content="Explore the NutrinSports product range.">
+  <title>Products | NutrinSports</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="catalog.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body id="top">
+  <div class="sticky-navigation">
+  <header class="header">
+    <a class="brand" href="index.html#top" aria-label="NutrinSports home"><img src="assets/nutrinsports-logo.png" alt="NutrinSports Nutritions and Fitness Solutions"></a>
+    <nav class="desktop-nav" aria-label="Main navigation"><a href="index.html#top">HOME</a><a href="index.html#about">ABOUT</a><a class="active" aria-current="page" href="products.html">PRODUCTS</a><a href="contact.html">CONTACT</a><a href="contact.html#track-order">TRACK ORDER</a></nav>
+    <div class="header-actions"><button class="cart-toggle" aria-label="Open shopping bag" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8h16l-1 12H5L4 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span class="cart-count">0</span></button><button class="menu-toggle" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button></div>
+  </header>
+  <nav class="mobile-nav" aria-label="Mobile navigation" hidden><a href="index.html#top">HOME</a><a href="index.html#about">ABOUT</a><a aria-current="page" href="products.html">PRODUCTS</a><a href="contact.html">CONTACT</a><a href="contact.html#track-order">TRACK ORDER</a></nav>
+  </div>
+  <main class="products-page">
+    <section class="search-section" aria-label="Search products">
+      <form class="search-form wrap" role="search">
+        <label for="product-search">SEARCH PRODUCTS</label>
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+          <input id="product-search" type="search" placeholder="Search products" autocomplete="off">
+          <button type="submit">SEARCH <span aria-hidden="true">↗</span></button>
+        </div>
+        <p class="search-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section id="shop" class="shop section-pad wrap">
+      <div class="section-heading"><div><div class="kicker"><span>01 / THE LINEUP</span> <i></i> YOUR GOALS, YOUR ROUTINE</div><h1>FIND YOUR <em>FUEL.</em></h1><p>Whatever you're working towards, it starts with showing up.</p></div></div>
+      <p class="sample-note">A preview of the range · Product names and prices are examples.</p>
+      <p class="search-empty" hidden>No products found. Try another search.</p>
+      <div class="products" id="products">
+        <article class="product-card" id="product-whey" data-search="whey protein">
+          <div class="product-image product-one"><span class="product-badge">THE EVERYDAY GO-TO</span><span class="discount-badge">-17% OFF</span><div class="tub"><div class="tub-lid"></div><div class="tub-body"><img src="assets/nutrinsports-logo.png" alt=""><div class="tub-title">PERFORMANCE<br><b>WHEY</b></div><div class="tub-stripe">FUEL YOUR NEXT</div><small>PROTEIN POWDER</small></div></div><span class="image-caption">MADE FOR THE WORK</span></div>
+          <div class="product-details">
+            <div class="product-meta"><div><span>EVERYDAY NUTRITION</span><h3>PERFORMANCE WHEY</h3><p>Chocolate · 1 kg</p></div></div>
+            <div class="product-pricing">
+              <div class="price-line"><span class="original-price"><span class="sr-only">Original price </span><del>₹2,999.00</del></span><strong class="sale-price"><span class="sr-only">Sale price </span>₹2,499.00</strong><span class="best-price">BEST PRICE</span></div>
+              <p class="savings">You save ₹500.00</p>
+            </div>
+            <div class="product-actions">
+              <div class="quantity-control" aria-label="Quantity for PERFORMANCE WHEY">
+                <button type="button" class="quantity-minus" aria-label="Decrease quantity of PERFORMANCE WHEY" disabled>−</button>
+                <output class="quantity" aria-live="polite">1</output>
+                <button type="button" class="quantity-plus" aria-label="Increase quantity of PERFORMANCE WHEY">+</button>
+              </div>
+              <button type="button" class="add-button" data-id="whey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.3 10.2h10.8L21 7H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg> ADD TO CART</button>
+            </div>
+          </div>
+        </article>
+        <article class="product-card" id="product-daily" data-search="daily protein">
+          <div class="product-image product-two"><span class="product-badge">BUILD YOUR ROUTINE</span><span class="discount-badge">-20% OFF</span><div class="tub"><div class="tub-lid"></div><div class="tub-body"><img src="assets/nutrinsports-logo.png" alt=""><div class="tub-title">DAILY<br><b>PROTEIN</b></div><div class="tub-stripe">FUEL YOUR NEXT</div><small>PROTEIN POWDER</small></div></div><span class="image-caption">MADE FOR THE WORK</span></div>
+          <div class="product-details">
+            <div class="product-meta"><div><span>DAILY ESSENTIALS</span><h3>DAILY PROTEIN</h3><p>Vanilla · 1 kg</p></div></div>
+            <div class="product-pricing">
+              <div class="price-line"><span class="original-price"><span class="sr-only">Original price </span><del>₹2,499.00</del></span><strong class="sale-price"><span class="sr-only">Sale price </span>₹1,999.00</strong><span class="best-price">BEST PRICE</span></div>
+              <p class="savings">You save ₹500.00</p>
+            </div>
+            <div class="product-actions">
+              <div class="quantity-control" aria-label="Quantity for DAILY PROTEIN">
+                <button type="button" class="quantity-minus" aria-label="Decrease quantity of DAILY PROTEIN" disabled>−</button>
+                <output class="quantity" aria-live="polite">1</output>
+                <button type="button" class="quantity-plus" aria-label="Increase quantity of DAILY PROTEIN">+</button>
+              </div>
+              <button type="button" class="add-button" data-id="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.3 10.2h10.8L21 7H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg> ADD TO CART</button>
+            </div>
+          </div>
+        </article>
+        <article class="product-card" id="product-mass" data-search="mass gainer">
+          <div class="product-image product-three"><span class="product-badge">GO ALL IN</span><span class="discount-badge">-21% OFF</span><div class="tub"><div class="tub-lid"></div><div class="tub-body"><img src="assets/nutrinsports-logo.png" alt=""><div class="tub-title">MASS<br><b>GAINER</b></div><div class="tub-stripe">FUEL YOUR NEXT</div><small>NUTRITION POWDER</small></div></div><span class="image-caption">MADE FOR THE WORK</span></div>
+          <div class="product-details">
+            <div class="product-meta"><div><span>FOR BIGGER GOALS</span><h3>MASS GAINER</h3><p>Chocolate · 1 kg</p></div></div>
+            <div class="product-pricing">
+              <div class="price-line"><span class="original-price"><span class="sr-only">Original price </span><del>₹2,799.00</del></span><strong class="sale-price"><span class="sr-only">Sale price </span>₹2,199.00</strong><span class="best-price">BEST PRICE</span></div>
+              <p class="savings">You save ₹600.00</p>
+            </div>
+            <div class="product-actions">
+              <div class="quantity-control" aria-label="Quantity for MASS GAINER">
+                <button type="button" class="quantity-minus" aria-label="Decrease quantity of MASS GAINER" disabled>−</button>
+                <output class="quantity" aria-live="polite">1</output>
+                <button type="button" class="quantity-plus" aria-label="Increase quantity of MASS GAINER">+</button>
+              </div>
+              <button type="button" class="add-button" data-id="mass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.3 10.2h10.8L21 7H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg> ADD TO CART</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap footer-grid"><div><img src="assets/nutrinsports-logo.png" alt="NutrinSports" class="footer-logo"><p>Nutrition for the work.<br>Fuel for what's next.</p></div><div><h4>EXPLORE</h4><a href="products.html">Shop all</a><a href="index.html#about">Our story</a></div><div><h4>THE MINDSET</h4><p>Show up.<br>Put in the work.<br>Keep going.</p></div><div class="footer-big">FUEL<br><span>YOUR NEXT.</span></div></div><div class="wrap footer-bottom"><span>© 2026 NUTRINSPORTS. ALL RIGHTS RESERVED.</span><span>MADE FOR YOUR AMBITION ✳</span></div></footer>
+  <div class="cart-backdrop" hidden></div><aside class="cart-drawer" aria-label="Shopping bag" aria-hidden="true" inert><div class="cart-head"><div><span>YOUR PICKS</span><h2>YOUR BAG <em>(<span class="drawer-count">0</span>)</em></h2></div><button class="cart-close" aria-label="Close shopping bag">×</button></div><div class="cart-items"></div><div class="cart-footer"><div class="subtotal"><span>SUBTOTAL</span><strong>₹0</strong></div><p>Product names and prices are examples.</p><button class="checkout" disabled>CHECKOUT <span>↗</span></button><button class="continue-shopping">CONTINUE SHOPPING</button></div></aside>
+</body>
+</html>
