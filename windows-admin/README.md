@@ -2,7 +2,13 @@
 
 # Windows administration app
 
-The Windows app manages Supabase products and orders and edits the website source files on your computer. Product changes affect the store immediately; order status is for the store's own workflow. The current storefront does not show that status to customers. Website file edits must be deployed through your normal hosting process. Images can be managed using the Open folder button; product images use URLs.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3363dd829ddc66c745d08596c830c168516e5fbe95716eac8d1f150a124792b2 -->
+
+The Windows app manages Supabase products and orders and edits the website source files on your computer. Product changes affect the store immediately. Once order tracking is configured, customers can see their order status using their reference and checkout phone number. Website file edits must be deployed through your normal hosting process. Images can be managed using the Open folder button; product images use URLs.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Set up access once
 
