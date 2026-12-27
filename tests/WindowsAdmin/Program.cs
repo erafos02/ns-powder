@@ -18,7 +18,9 @@ using (var client = new StoreClient("https://example.supabase.co", "public-key",
     {
         await File.WriteAllBytesAsync(image, [1, 2, 3]);
         var uploaded = await client.UploadSlide(image);
-        Check(uploaded.EndsWith(".jpg") && handler.Uploads == 1, "Image should be uploaded once with a generated name.");
+        Check(uploaded.EndsWith(".jpg") && handler.Uploads == 1, "Slide image should be uploaded once with a generated name.");
+        var categoryImage = await client.UploadCategory(image);
+        Check(categoryImage.EndsWith(".jpg") && handler.CategoryUploads == 1, "Category image should use the categories bucket.");
         try { await client.UploadSlide(image + ".svg"); throw new Exception("Unsupported image accepted."); }
         catch (ArgumentException) { }
     }
@@ -37,7 +39,7 @@ Console.WriteLine("Windows admin client checks passed.");
 sealed class FakeHandler : HttpMessageHandler
 {
     public bool Admin = true;
-    public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads;
+    public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!request.Headers.TryGetValues("apikey", out var keys) || keys.Single() != "public-key") throw new Exception("Missing public API key.");
@@ -54,6 +56,11 @@ sealed class FakeHandler : HttpMessageHandler
             {
                 if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect upload request.");
                 Uploads++; content = "{}";
+            }
+            else if (path.StartsWith("/storage/v1/object/categories/"))
+            {
+                if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect category upload request.");
+                CategoryUploads++; content = "{}";
             }
             else if (path.Contains("products"))
             {

@@ -62,11 +62,21 @@ form.addEventListener('submit', async event => {
     const orderId = await supabaseRequest('rpc/place_order', { method: 'POST', body: JSON.stringify({ p_id: requestId, p_customer: fields, p_items: JSON.parse(payload).items }) });
     try { localStorage.removeItem('nutrinsports-bag'); } catch { /* Order was still submitted. */ }
     form.reset();
-    form.querySelectorAll('input, button').forEach(element => { element.disabled = true; });
-    notice.textContent = `Order received. Your order reference is ${orderId}. Payment and delivery arrangements will be confirmed by the store.`;
+    form.querySelectorAll('input, button').forEach(element => { if (!element.closest('.order-reference')) element.disabled = true; });
+    notice.textContent = 'Order received. Payment and delivery arrangements will be confirmed by the store.';
+    const reference = document.querySelector('.order-reference');
+    reference.querySelector('input').value = orderId;
+    reference.hidden = false;
   } catch {
     notice.textContent = 'Could not confirm your order. Please retry with the same details, or return to your bag to check current prices.';
     submit.disabled = false;
   }
 });
 initializeCheckout();
+
+document.querySelector('.copy-reference').addEventListener('click', async () => {
+  const input = document.querySelector('#order-reference-value');
+  const status = document.querySelector('.copy-status');
+  try { await navigator.clipboard.writeText(input.value); status.textContent = 'Copied'; }
+  catch { input.focus(); input.select(); status.textContent = 'Select and copy the reference above.'; }
+});

@@ -77,7 +77,10 @@ internal sealed class StoreClient : IDisposable
         return await Send(path, method, body, true, returnRepresentation);
     }
 
-    public async Task<string> UploadSlide(string filePath)
+    public Task<string> UploadSlide(string filePath) => UploadImage(filePath, "slides");
+    public Task<string> UploadCategory(string filePath) => UploadImage(filePath, "categories");
+
+    private async Task<string> UploadImage(string filePath, string bucket)
     {
         var extension = Path.GetExtension(filePath).ToLowerInvariant();
         var mediaType = extension switch { ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => throw new ArgumentException("Choose a JPG, PNG or WebP image.") };
@@ -86,7 +89,7 @@ internal sealed class StoreClient : IDisposable
         if (!info.Exists || info.Length == 0 || info.Length > 10485760) throw new ArgumentException("Image must be between 1 byte and 10 MB.");
         await EnsureSession();
         string objectName = Guid.NewGuid().ToString() + extension;
-        using var request = new HttpRequestMessage(HttpMethod.Post, url + "/storage/v1/object/slides/" + objectName);
+        using var request = new HttpRequestMessage(HttpMethod.Post, url + "/storage/v1/object/" + bucket + "/" + objectName);
         request.Headers.Add("apikey", key);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var stream = File.OpenRead(filePath);

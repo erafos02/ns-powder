@@ -12,7 +12,7 @@ async function supabaseRequest(path, options = {}) {
 }
 
 async function loadCatalog() {
-  const products = await supabaseRequest('products?select=id,name,detail,price,original_price,image_url&active=eq.true&order=name.asc');
+  const products = await supabaseRequest('products?select=id,name,detail,price,original_price,image_url,category_id&active=eq.true&order=name.asc');
   for (const product of products) {
     catalog[product.id] = { ...product, price: Number(product.price), originalPrice: product.original_price == null ? null : Number(product.original_price) };
   }

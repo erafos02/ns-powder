@@ -29,6 +29,14 @@ internal sealed class AdminForm : Form
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
     private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
     private Guid? productId;
+    private readonly ComboBox productCategory = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly DataGridView categories = Grid("Name", "Order", "Visible");
+    private readonly TextBox categoryName = new(), categoryOrder = new(), categoryImage = new() { ReadOnly = true };
+    private readonly CheckBox categoryActive = new() { Text = "Visible in store", AutoSize = true };
+    private Guid? categoryId;
+    private string? categoryImagePath, selectedCategoryFile;
+    private sealed record CategoryChoice(string Name, string? Id) { public override string ToString() => Name; }
+    private readonly TextBox orderSearch = new() { Width = 220, PlaceholderText = "Reference or old order ID" };
     private readonly DataGridView slides = Grid("Title", "Order", "Visible");
     private readonly TextBox slideTitle = new(), slideLink = new(), slideOrder = new(), slideImage = new() { ReadOnly = true };
     private readonly CheckBox slideActive = new() { Text = "Visible in store", AutoSize = true };
@@ -53,7 +61,7 @@ internal sealed class AdminForm : Form
         var signIn = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(8) };
         signIn.Controls.AddRange([new Label { Text = "Supabase URL", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, url, new Label { Text = "Anon key", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, key, email, password, login, notice]);
         root.Controls.Add(signIn, 0, 0); root.Controls.Add(tabs, 0, 1); Controls.Add(root);
-        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
         login.Click += async (_, _) => await SignIn();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
         FormClosed += (_, _) => client?.Dispose();
@@ -86,7 +94,7 @@ internal sealed class AdminForm : Form
             try { await next.Login(email.Text.Trim(), password.Text); }
             catch { next.Dispose(); throw; }
             client?.Dispose(); client = next; password.Clear(); tabs.Enabled = true;
-            await LoadProducts(); await LoadOrders(); await LoadSlides();
+            await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides();
         });
         login.Enabled = true;
     }
@@ -103,7 +111,7 @@ internal sealed class AdminForm : Form
         left.Controls.Add(controls, 0, 0); left.Controls.Add(products, 0, 1);
         var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
         Field(edit, "Name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
-        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Image URL (optional)", imageUrl); edit.Controls.Add(active);
+        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Image URL (optional)", imageUrl); Field(edit, "Category", productCategory); edit.Controls.Add(active);
         edit.Controls.Add(Button("Save product", async (_, _) => await Run(SaveProduct)));
         edit.Controls.Add(Button("Delete product", async (_, _) => await Run(DeleteProduct)));
         edit.Controls.Add(new Label { Text = "Products already used in orders cannot be deleted. Hide them instead.", Width = 300, Height = 45 });
@@ -123,13 +131,15 @@ internal sealed class AdminForm : Form
     }
     private void ClearProduct()
     {
-        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); active.Checked = false;
+        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); productCategory.SelectedIndex = 0; active.Checked = false;
     }
     private void SelectProduct()
     {
         if (products.SelectedRows.Count != 1 || products.SelectedRows[0].Tag is not JsonObject p) return;
         productId = Guid.Parse(p["id"]!.ToString()); name.Text = p["name"]?.ToString(); detail.Text = p["detail"]?.ToString();
         price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); imageUrl.Text = p["image_url"]?.ToString();
+        var selectedCategory = p["category_id"]?.ToString();
+        productCategory.SelectedIndex = Math.Max(0, productCategory.Items.Cast<CategoryChoice>().ToList().FindIndex(c => c.Id == selectedCategory));
         active.Checked = (bool?)p["active"] ?? false;
     }
     private async Task SaveProduct()
@@ -142,7 +152,7 @@ internal sealed class AdminForm : Form
             if (!decimal.TryParse(originalPrice.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) || parsed < amount) throw new ArgumentException("Original price must be at least the price.");
             original = parsed;
         }
-        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), active = active.Checked };
+        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), category_id = (productCategory.SelectedItem as CategoryChoice)?.Id, active = active.Checked };
         var result = await client!.Request(productId.HasValue ? $"/rest/v1/products?id=eq.{productId}" : "/rest/v1/products", productId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
         if (result?.Count != 1) throw new InvalidOperationException("Product was not saved. Refresh and try again.");
         await LoadProducts();
@@ -155,6 +165,83 @@ internal sealed class AdminForm : Form
         if (result?.Count != 1) throw new InvalidOperationException("Product was not deleted. Refresh and try again.");
         await LoadProducts();
     }
+    private TabPage CategoriesTab()
+    {
+        var tab = new TabPage("Categories");
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadCategories)));
+        controls.Controls.Add(Button("New category", (_, _) => { categories.ClearSelection(); ClearCategory(); }));
+        left.Controls.Add(controls, 0, 0); left.Controls.Add(categories, 0, 1);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+        Field(edit, "Name", categoryName); Field(edit, "Display order (lowest first)", categoryOrder); Field(edit, "Image (optional)", categoryImage);
+        edit.Controls.Add(Button("Choose image", (_, _) => {
+            using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose category image" };
+            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedCategoryFile = dialog.FileName; categoryImage.Text = Path.GetFileName(dialog.FileName); }
+        }));
+        edit.Controls.Add(Button("Remove image", (_, _) => { selectedCategoryFile = null; categoryImagePath = null; categoryImage.Clear(); }));
+        edit.Controls.Add(new Label { Text = "JPG, PNG or WebP, up to 10 MB.", Width = 300, Height = 35 });
+        edit.Controls.Add(categoryActive);
+        edit.Controls.Add(Button("Save category", async (_, _) => await Run(SaveCategory)));
+        edit.Controls.Add(Button("Delete category", async (_, _) => await Run(DeleteCategory)));
+        categories.SelectionChanged += (_, _) => SelectCategory();
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+    }
+    private async Task LoadCategories()
+    {
+        var rows = await client!.GetAll("categories", "select=*&order=sort_order.asc,name.asc,id.asc");
+        categories.Rows.Clear(); productCategory.Items.Clear(); productCategory.Items.Add(new CategoryChoice("No category", null));
+        foreach (var category in rows)
+        {
+            int index = categories.Rows.Add(category["name"]?.ToString() ?? "", category["sort_order"]?.ToString() ?? "", category["active"]?.ToString() ?? "");
+            categories.Rows[index].Tag = category;
+            productCategory.Items.Add(new CategoryChoice(category["name"]?.ToString() ?? "", category["id"]?.ToString()));
+        }
+        productCategory.SelectedIndex = 0; categories.ClearSelection(); ClearCategory();
+    }
+    private void ClearCategory()
+    {
+        categoryId = null; categoryImagePath = null; selectedCategoryFile = null;
+        categoryName.Clear(); categoryOrder.Text = "0"; categoryImage.Clear(); categoryActive.Checked = false;
+    }
+    private void SelectCategory()
+    {
+        if (categories.SelectedRows.Count != 1 || categories.SelectedRows[0].Tag is not JsonObject category) return;
+        categoryId = Guid.Parse(category["id"]!.ToString()); categoryName.Text = category["name"]?.ToString();
+        categoryOrder.Text = category["sort_order"]?.ToString(); categoryImagePath = category["image_path"]?.ToString();
+        categoryImage.Text = categoryImagePath; selectedCategoryFile = null; categoryActive.Checked = (bool?)category["active"] ?? false;
+    }
+    private async Task SaveCategory()
+    {
+        var title = categoryName.Text.Trim();
+        if (title.Length is < 1 or > 150) throw new ArgumentException("Name must contain 1–150 characters.");
+        if (!int.TryParse(categoryOrder.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order)) throw new ArgumentException("Enter a whole number for display order.");
+        tabs.Enabled = false;
+        try
+        {
+            if (selectedCategoryFile is not null)
+            {
+                categoryImagePath = await client!.UploadCategory(selectedCategoryFile);
+                selectedCategoryFile = null; categoryImage.Text = categoryImagePath;
+            }
+            var payload = new { name = title, image_path = categoryImagePath, sort_order = order, active = categoryActive.Checked };
+            var result = await client!.Request(categoryId.HasValue ? $"/rest/v1/categories?id=eq.{categoryId}" : "/rest/v1/categories", categoryId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
+            if (result?.Count != 1) throw new InvalidOperationException("Category was not saved. Refresh and try again.");
+            await LoadCategories(); await LoadProducts();
+        }
+        finally { tabs.Enabled = true; }
+    }
+    private async Task DeleteCategory()
+    {
+        if (!categoryId.HasValue) throw new InvalidOperationException("Select a category first.");
+        if (MessageBox.Show(this, "Delete this category? Its products will become uncategorized.", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var result = await client!.Request($"/rest/v1/categories?id=eq.{categoryId}", HttpMethod.Delete, returnRepresentation: true) as JsonArray;
+        if (result?.Count != 1) throw new InvalidOperationException("Category was not deleted. Refresh and try again.");
+        await LoadCategories(); await LoadProducts();
+    }
+
     private TabPage SlidesTab()
     {
         var tab = new TabPage("Slides");
@@ -244,7 +331,11 @@ internal sealed class AdminForm : Form
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
         var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.Controls.Add(Button("Refresh orders", async (_, _) => await Run(LoadOrders)), 0, 0); left.Controls.Add(orders, 0, 1);
+        var search = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        search.Controls.Add(orderSearch); search.Controls.Add(Button("Search", async (_, _) => await Run(LoadOrders)));
+        search.Controls.Add(Button("Clear", async (_, _) => { orderSearch.Clear(); await Run(LoadOrders); }));
+        search.Controls.Add(Button("Refresh orders", async (_, _) => await Run(LoadOrders)));
+        left.Controls.Add(search, 0, 0); left.Controls.Add(orders, 0, 1);
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
@@ -256,11 +347,19 @@ internal sealed class AdminForm : Form
     }
     private async Task LoadOrders()
     {
-        var rows = await client!.GetAll("orders", "select=*&order=created_at.desc,id.asc");
+        var query = "select=*&order=created_at.desc,id.asc";
+        var search = orderSearch.Text.Trim();
+        if (search.Length > 0)
+        {
+            if (search.Length == 11 && search.All(char.IsAsciiDigit)) query += "&reference_id=eq." + search;
+            else if (Guid.TryParse(search, out var legacyId)) query += "&id=eq." + legacyId;
+            else throw new ArgumentException("Enter an 11-digit reference or an old order UUID.");
+        }
+        var rows = await client!.GetAll("orders", query);
         orders.Rows.Clear();
         foreach (var order in rows)
         {
-            int index = orders.Rows.Add(order["created_at"]?.ToString() ?? "", order["id"]?.ToString() ?? "", order["customer"]?["fullName"]?.ToString() ?? "", order["total"]?.ToString() ?? "", order["status"]?.ToString() ?? "");
+            int index = orders.Rows.Add(order["created_at"]?.ToString() ?? "", order["reference_id"]?.ToString() ?? "", order["customer"]?["fullName"]?.ToString() ?? "", order["total"]?.ToString() ?? "", order["status"]?.ToString() ?? "");
             orders.Rows[index].Tag = order;
         }
         orders.ClearSelection(); orderDetail.Clear(); orderStatus.SelectedIndex = -1;
@@ -276,7 +375,7 @@ internal sealed class AdminForm : Form
         var items = await client!.GetAll("order_items", $"select=*&order_id=eq.{id}&order=product_name.asc,product_id.asc");
         if (orders.SelectedRows.Count != 1 || orders.SelectedRows[0].Tag is not JsonObject selected || selected["id"]?.ToString() != id.ToString()) return;
         var options = new JsonSerializerOptions { WriteIndented = true };
-        orderDetail.Text = "Order: " + id + Environment.NewLine + "Customer and delivery:" + Environment.NewLine +
+        orderDetail.Text = "Order reference: " + order["reference_id"] + Environment.NewLine + "Order ID: " + id + Environment.NewLine + "Customer and delivery:" + Environment.NewLine +
             order["customer"]?.ToJsonString(options) + Environment.NewLine + Environment.NewLine + "Items:" + Environment.NewLine +
             JsonSerializer.Serialize(items, options);
     }

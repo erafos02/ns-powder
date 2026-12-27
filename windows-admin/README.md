@@ -48,7 +48,14 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 - **Slides:** first run `supabase/migrations/20261227000002_slides.sql` after both earlier migrations. In the Slides tab, create or select a slide, enter an image description, optionally enter a full HTTP(S) link, choose a JPG, PNG or WebP image (maximum 10 MB), set its display order and visibility, and save. Lower order numbers appear first. Edit, hide or delete slides in the same tab. The storefront hides the carousel when no slides are visible; multiple slides advance automatically. Users can pause it, and reduced-motion settings stop automatic playback initially.
 - Uploaded images are stored in the public `slides` Storage bucket, so their URLs are public even if a slide is hidden. Replacing or deleting a slide does not remove its image from Storage; remove unused images in the Supabase dashboard after checking they are not in use.
-- **Orders:** refresh the list, select an order to view its items and customer details, and update its status. Payment and delivery are arranged separately.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7e050c93b27549b64258b39688e84e20193f34956f07a3ed585a24731bbb634e -->
+
+- **Categories and order references:** after the first three migrations, run `supabase/migrations/20261227000003_categories_order_references.sql` in the same project before deploying the updated website and admin app. In **Categories**, add, edit, hide, reorder, delete, and upload images for categories. Assign a category to each product in **Products**. Deleting a category makes its products uncategorized. Uploaded images are public and remain in Storage when replaced or deleted; remove unused files in the Supabase dashboard after checking they are not in use.
+- **Orders:** customers receive a unique 11-digit reference, with a copy button on the confirmation page. Search for it in **Orders**, select an order to view its items and customer details, and update its status. Existing orders receive numeric references during migration; their original UUIDs still work in admin search. Payment and delivery are arranged separately.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 - **Website files:** choose the local repository folder, select a file, edit and save. Open folder gives access to assets and other files. Review changes and deploy the website through your hosting provider for them to appear online.
