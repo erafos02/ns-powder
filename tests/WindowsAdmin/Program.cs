@@ -13,6 +13,16 @@ using (var client = new StoreClient("https://example.supabase.co", "public-key",
     Check(handler.PageRequests == 2, "Expected two page requests.");
     Check(handler.AuthenticatedRequests == 3, "Expected bearer token on admin check and product requests.");
     Check(handler.RefreshRequests == 1, "Session refresh should happen once after expiry.");
+    var image = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".jpg");
+    try
+    {
+        await File.WriteAllBytesAsync(image, [1, 2, 3]);
+        var uploaded = await client.UploadSlide(image);
+        Check(uploaded.EndsWith(".jpg") && handler.Uploads == 1, "Image should be uploaded once with a generated name.");
+        try { await client.UploadSlide(image + ".svg"); throw new Exception("Unsupported image accepted."); }
+        catch (ArgumentException) { }
+    }
+    finally { File.Delete(image); }
 }
 var denied = new FakeHandler { Admin = false };
 using (var client = new StoreClient("https://example.supabase.co", "public-key", denied))
@@ -27,7 +37,7 @@ Console.WriteLine("Windows admin client checks passed.");
 sealed class FakeHandler : HttpMessageHandler
 {
     public bool Admin = true;
-    public int PageRequests, AuthenticatedRequests, RefreshRequests;
+    public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!request.Headers.TryGetValues("apikey", out var keys) || keys.Single() != "public-key") throw new Exception("Missing public API key.");
@@ -40,6 +50,11 @@ sealed class FakeHandler : HttpMessageHandler
             if (request.Headers.Authorization?.Scheme != "Bearer" || request.Headers.Authorization.Parameter != "renewed") throw new Exception("Missing user bearer token.");
             AuthenticatedRequests++;
             if (path.Contains("is_store_admin")) content = Admin ? "true" : "false";
+            else if (path.StartsWith("/storage/v1/object/slides/"))
+            {
+                if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect upload request.");
+                Uploads++; content = "{}";
+            }
             else if (path.Contains("products"))
             {
                 PageRequests++;

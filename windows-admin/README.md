@@ -42,5 +42,13 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 ## Use
 
 - **Products:** create, edit, hide, or delete products. Products referenced by orders cannot be deleted; hide them instead. Enter prices using a period for decimals. Image URLs must be accessible to storefront visitors.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0a515b0b88b344998718f9c38a5ae9230f2689a699f99e818d01f3ecac4e63eb -->
+
+- **Slides:** first run `supabase/migrations/20261227000002_slides.sql` after both earlier migrations. In the Slides tab, create or select a slide, enter an image description, optionally enter a full HTTP(S) link, choose a JPG, PNG or WebP image (maximum 10 MB), set its display order and visibility, and save. Lower order numbers appear first. Edit, hide or delete slides in the same tab. The storefront hides the carousel when no slides are visible; multiple slides advance automatically. Users can pause it, and reduced-motion settings stop automatic playback initially.
+- Uploaded images are stored in the public `slides` Storage bucket, so their URLs are public even if a slide is hidden. Replacing or deleting a slide does not remove its image from Storage; remove unused images in the Supabase dashboard after checking they are not in use.
 - **Orders:** refresh the list, select an order to view its items and customer details, and update its status. Payment and delivery are arranged separately.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - **Website files:** choose the local repository folder, select a file, edit and save. Open folder gives access to assets and other files. Review changes and deploy the website through your hosting provider for them to appear online.

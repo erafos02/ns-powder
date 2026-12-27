@@ -29,6 +29,11 @@ internal sealed class AdminForm : Form
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
     private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
     private Guid? productId;
+    private readonly DataGridView slides = Grid("Title", "Order", "Visible");
+    private readonly TextBox slideTitle = new(), slideLink = new(), slideOrder = new(), slideImage = new() { ReadOnly = true };
+    private readonly CheckBox slideActive = new() { Text = "Visible in store", AutoSize = true };
+    private Guid? slideId;
+    private string? slideImagePath, selectedSlideFile;
     private readonly DataGridView orders = Grid("Date (UTC)", "Reference", "Customer", "Total", "Status");
     private readonly TextBox orderDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill };
     private readonly ComboBox orderStatus = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
@@ -37,7 +42,7 @@ internal sealed class AdminForm : Form
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
-    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "styles.css", "script.js", "catalog.js", "checkout.js", "supabase-config.js"];
+    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "styles.css", "script.js", "slideshow.js", "catalog.js", "checkout.js", "supabase-config.js"];
 
     public AdminForm()
     {
@@ -48,7 +53,7 @@ internal sealed class AdminForm : Form
         var signIn = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(8) };
         signIn.Controls.AddRange([new Label { Text = "Supabase URL", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, url, new Label { Text = "Anon key", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, key, email, password, login, notice]);
         root.Controls.Add(signIn, 0, 0); root.Controls.Add(tabs, 0, 1); Controls.Add(root);
-        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
         login.Click += async (_, _) => await SignIn();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
         FormClosed += (_, _) => client?.Dispose();
@@ -81,7 +86,7 @@ internal sealed class AdminForm : Form
             try { await next.Login(email.Text.Trim(), password.Text); }
             catch { next.Dispose(); throw; }
             client?.Dispose(); client = next; password.Clear(); tabs.Enabled = true;
-            await LoadProducts(); await LoadOrders();
+            await LoadProducts(); await LoadOrders(); await LoadSlides();
         });
         login.Enabled = true;
     }
@@ -150,6 +155,89 @@ internal sealed class AdminForm : Form
         if (result?.Count != 1) throw new InvalidOperationException("Product was not deleted. Refresh and try again.");
         await LoadProducts();
     }
+    private TabPage SlidesTab()
+    {
+        var tab = new TabPage("Slides");
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadSlides)));
+        controls.Controls.Add(Button("New slide", (_, _) => { slides.ClearSelection(); ClearSlide(); }));
+        left.Controls.Add(controls, 0, 0); left.Controls.Add(slides, 0, 1);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+        Field(edit, "Title / image description", slideTitle);
+        Field(edit, "Link URL (optional)", slideLink);
+        Field(edit, "Display order (lowest first)", slideOrder);
+        Field(edit, "Image", slideImage);
+        edit.Controls.Add(Button("Choose image", (_, _) => {
+            using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose slide image" };
+            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedSlideFile = dialog.FileName; slideImage.Text = Path.GetFileName(dialog.FileName); }
+        }));
+        edit.Controls.Add(new Label { Text = "JPG, PNG or WebP, up to 10 MB. The whole image is shown.", Width = 300, Height = 40 });
+        edit.Controls.Add(slideActive);
+        edit.Controls.Add(Button("Save slide", async (_, _) => await Run(SaveSlide)));
+        edit.Controls.Add(Button("Delete slide", async (_, _) => await Run(DeleteSlide)));
+        slides.SelectionChanged += (_, _) => SelectSlide();
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+    }
+    private async Task LoadSlides()
+    {
+        var rows = await client!.GetAll("slides", "select=*&order=sort_order.asc,id.asc");
+        slides.Rows.Clear();
+        foreach (var slide in rows)
+        {
+            int index = slides.Rows.Add(slide["title"]?.ToString() ?? "", slide["sort_order"]?.ToString() ?? "", slide["active"]?.ToString() ?? "");
+            slides.Rows[index].Tag = slide;
+        }
+        slides.ClearSelection(); ClearSlide();
+    }
+    private void ClearSlide()
+    {
+        slideId = null; slideImagePath = null; selectedSlideFile = null;
+        slideTitle.Clear(); slideLink.Clear(); slideOrder.Text = "0"; slideImage.Clear(); slideActive.Checked = false;
+    }
+    private void SelectSlide()
+    {
+        if (slides.SelectedRows.Count != 1 || slides.SelectedRows[0].Tag is not JsonObject slide) return;
+        slideId = Guid.Parse(slide["id"]!.ToString()); slideTitle.Text = slide["title"]?.ToString();
+        slideLink.Text = slide["link_url"]?.ToString(); slideOrder.Text = slide["sort_order"]?.ToString();
+        slideImagePath = slide["image_path"]?.ToString(); slideImage.Text = slideImagePath;
+        selectedSlideFile = null; slideActive.Checked = (bool?)slide["active"] ?? false;
+    }
+    private async Task SaveSlide()
+    {
+        var title = slideTitle.Text.Trim();
+        if (title.Length is < 1 or > 150) throw new ArgumentException("Title must contain 1–150 characters.");
+        if (!int.TryParse(slideOrder.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order)) throw new ArgumentException("Enter a whole number for display order.");
+        var link = slideLink.Text.Trim();
+        if (link.Length > 2048 || (link.Length > 0 && (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))))
+            throw new ArgumentException("Enter a full http or https link, or leave it empty.");
+        if (selectedSlideFile is null && slideImagePath is null) throw new ArgumentException("Choose an image first.");
+        tabs.Enabled = false;
+        try
+        {
+            if (selectedSlideFile is not null)
+            {
+                slideImagePath = await client!.UploadSlide(selectedSlideFile);
+                selectedSlideFile = null; slideImage.Text = slideImagePath;
+            }
+            var payload = new { title, image_path = slideImagePath, link_url = link.Length == 0 ? null : link, sort_order = order, active = slideActive.Checked };
+            var result = await client!.Request(slideId.HasValue ? $"/rest/v1/slides?id=eq.{slideId}" : "/rest/v1/slides", slideId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
+            if (result?.Count != 1) throw new InvalidOperationException("Slide was not saved. Refresh and try again.");
+            await LoadSlides();
+        }
+        finally { tabs.Enabled = true; }
+    }
+    private async Task DeleteSlide()
+    {
+        if (!slideId.HasValue) throw new InvalidOperationException("Select a slide first.");
+        if (MessageBox.Show(this, "Delete this slide?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var result = await client!.Request($"/rest/v1/slides?id=eq.{slideId}", HttpMethod.Delete, returnRepresentation: true) as JsonArray;
+        if (result?.Count != 1) throw new InvalidOperationException("Slide was not deleted. Refresh and try again.");
+        await LoadSlides();
+    }
+
     private TabPage OrdersTab()
     {
         var tab = new TabPage("Orders");
