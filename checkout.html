@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="supabase-config.js" defer></script>
   <script src="catalog.js" defer></script>
   <script src="checkout.js" defer></script>
 </head>
@@ -53,14 +54,14 @@
             <label>State <input name="state" autocomplete="address-level1" required maxlength="100"></label>
           </fieldset>
         </section>
-        <p class="checkout-notice" role="status">Order submission is not configured yet. Product names and prices shown are examples.</p>
+        <p class="checkout-notice" role="status">Loading your bag…</p>
         <button class="place-order" type="submit" disabled>PLACE ORDER <span aria-hidden="true">↗</span></button>
       </form>
       <aside class="order-summary" aria-labelledby="summary-heading">
         <div class="summary-top"><div><span>YOUR PICKS</span><h2 id="summary-heading">ORDER <em>SUMMARY.</em></h2></div><a href="products.html">EDIT BAG ↗</a></div>
         <div class="summary-items"></div>
         <div class="summary-total"><span>SUBTOTAL</span><strong>₹0</strong></div>
-        <p>Product names and prices are examples.</p>
+        <p>Shipping and payment arrangements will be confirmed by the store.</p>
       </aside>
     </div>
   </main>
