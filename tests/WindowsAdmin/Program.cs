@@ -9,6 +9,13 @@ static void Check(bool condition, string message) { if (!condition) throw new Ex
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
+var directoryItems = Enumerable.Range(0, 18).Select(i => new DirectoryItem(i, $"Product {i}", i % 2 == 0 ? "Visible" : "Hidden")).ToArray();
+var visiblePage = DirectoryLogic.Select(directoryItems, "product", "visible", 1, 8);
+Check(visiblePage.MatchedCount == 9 && visiblePage.PageCount == 2 && visiblePage.Indices.SequenceEqual(new[] { 16 }), "Search, status filter and pagination must operate together.");
+Check(DirectoryLogic.Select(directoryItems, "missing", "All", 9, 8).MatchedCount == 0 && DirectoryLogic.Select(directoryItems, "missing", "All", 9, 8).PageIndex == 0, "Empty results must reset to the first page.");
+var summary = OrderSummary.Format(JsonNode.Parse("""{"id":"order-id","reference_id":"12345678901","total":100,"customer":{"fullName":"Test customer","phone":"1234567890"}}""")!.AsObject(), new[] { JsonNode.Parse("""{"product_name":"Example","quantity":2,"unit_price":50}""")!.AsObject() });
+Check(summary.Contains("12345678901") && summary.Contains("Test customer") && summary.Contains("Example  × 2") && summary.Contains("TOTAL: ₹100"), "Order summary must include the actual reference, customer, items and total.");
+
 Check(SignInFieldPolicy.MaskInitially("Supabase URL") && SignInFieldPolicy.MaskInitially("Anon Key") && SignInFieldPolicy.MaskInitially("Password"), "URL, anon key and password must start masked.");
 Check(!SignInFieldPolicy.CanReveal("Supabase URL") && !SignInFieldPolicy.CanReveal("Anon Key") && SignInFieldPolicy.CanReveal("Password"), "Only the password may have a reveal control.");
 
