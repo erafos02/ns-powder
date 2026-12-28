@@ -23,7 +23,11 @@ internal sealed class AdminForm : Form
     private readonly TextBox email = new() { Width = 280, PlaceholderText = "Admin email" };
     private readonly TextBox password = new() { Width = 280, UseSystemPasswordChar = true, PlaceholderText = "Password" };
     private readonly Button login = new() { Text = "Sign in", AutoSize = true };
-    private readonly Label notice = new() { AutoSize = true, ForeColor = Color.DarkRed, MaximumSize = new Size(900, 0) };
+    private readonly Label notice = new() { AutoSize = true, MaximumSize = new Size(500, 0), Tag = "muted" };
+    private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
+    private readonly Panel loginScreen = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
+    private Image? brandLogo;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
     private readonly DataGridView products = Grid("Name", "Price", "Active");
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
@@ -59,15 +63,50 @@ internal sealed class AdminForm : Form
     {
         Text = "NutrinSports administration";
         Width = 1250; Height = 850; MinimumSize = new Size(850, 600);
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var signIn = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(8) };
-        signIn.Controls.AddRange([new Label { Text = "Supabase URL", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, url, new Label { Text = "Anon key", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }, key, email, password, login, notice]);
-        root.Controls.Add(signIn, 0, 0); root.Controls.Add(tabs, 0, 1); Controls.Add(root);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 10F);
+        using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Logo.png")
+            ?? throw new InvalidOperationException("The NutrinSports logo is missing from the application."))
+        using (var source = Image.FromStream(stream)) brandLogo = new Bitmap(source);
+
+        var card = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(32), BorderStyle = BorderStyle.FixedSingle, Tag = "card" };
+        card.Controls.Add(Logo(225, 103));
+        card.Controls.Add(new Label { Text = "ADMIN SIGN IN", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 18F, FontStyle.Bold), Margin = new Padding(3, 2, 3, 2) });
+        card.Controls.Add(new Label { Text = "Sign in to manage your store.", AutoSize = true, Tag = "muted", Margin = new Padding(3, 0, 3, 14) });
+        LoginField(card, "Supabase URL", url);
+        LoginField(card, "Anon key", key);
+        LoginField(card, "Email address", email);
+        LoginField(card, "Password", password);
+        login.Text = "SIGN IN  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
+        login.Margin = new Padding(3, 12, 3, 5);
+        card.Controls.Add(login); card.Controls.Add(loginNotice);
+        loginScreen.Controls.Add(card);
+        void CenterCard() => card.Location = new Point(Math.Max(24, (loginScreen.ClientSize.Width - card.Width) / 2), Math.Max(24, (loginScreen.ClientSize.Height - card.Height) / 2));
+        loginScreen.Resize += (_, _) => CenterCard();
+        card.SizeChanged += (_, _) => CenterCard();
+
+        workspace.RowCount = 2; workspace.ColumnCount = 1;
+        workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize)); workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(24, 12, 24, 12), Tag = "card" };
+        bar.Controls.Add(Logo(165, 75));
+        bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
+        bar.Controls.Add(notice);
         tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
+        workspace.Controls.Add(bar, 0, 0); workspace.Controls.Add(tabs, 0, 1);
+        Controls.Add(workspace); Controls.Add(loginScreen);
+        AdminTheme.Apply(this);
+        CenterCard();
+        AcceptButton = login;
         login.Click += async (_, _) => await SignIn();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
-        FormClosed += (_, _) => client?.Dispose();
+        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); };
+    }
+
+    private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
+    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input)
+    {
+        panel.Controls.Add(new Label { Text = title, Width = 360, Height = 22, Margin = new Padding(3, 2, 3, 0) });
+        input.Width = 360; input.Margin = new Padding(3, 0, 3, 8); panel.Controls.Add(input);
     }
 
     private static DataGridView Grid(params string[] columns)
@@ -92,16 +131,23 @@ internal sealed class AdminForm : Form
     private async Task SignIn()
     {
         login.Enabled = false;
-        await Run(async () => {
-            var next = new StoreClient(url.Text, key.Text);
-            try { await next.Login(email.Text.Trim(), password.Text); }
-            catch { next.Dispose(); throw; }
+        loginNotice.Text = "Signing in…";
+        try
+        {
+            var next = await AdminLogin.Authenticate(url.Text, key.Text, email.Text, password.Text);
             client?.Dispose(); client = next; password.Clear();
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
-            tabs.Enabled = true;
-            await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings();
-        });
-        login.Enabled = true;
+            tabs.Enabled = false;
+            loginScreen.Visible = false; workspace.Visible = true;
+            AcceptButton = null;
+            try { await Run(async () => { await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings(); }); }
+            finally { tabs.Enabled = true; }
+        }
+        catch (Exception ex)
+        {
+            loginNotice.Text = ex.Message;
+        }
+        finally { login.Enabled = true; }
     }
 
     private TabPage ProductsTab()

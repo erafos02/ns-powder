@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../windows-admin/StoreClient.cs" Link="StoreClient.cs" />
+    <Compile Include="../../windows-admin/AdminLogin.cs" Link="AdminLogin.cs" />
   </ItemGroup>
 </Project>
