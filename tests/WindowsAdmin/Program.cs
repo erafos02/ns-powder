@@ -9,6 +9,20 @@ static void Check(bool condition, string message) { if (!condition) throw new Ex
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
+Check(RecoveryCodeLogic.IsValid("123456") && RecoveryCodeLogic.IsValid("1234567890"), "Recovery must accept codes of six through ten digits.");
+Check(!RecoveryCodeLogic.IsValid("12345") && !RecoveryCodeLogic.IsValid("12345678901") && !RecoveryCodeLogic.IsValid("12345a"), "Invalid recovery codes must be rejected.");
+Check(RecoveryCodeLogic.DigitsForSlot("12 34-56", 0) == "123456" && RecoveryCodeLogic.DigitsForSlot("123456", 8) == "12", "Pasted codes must fit the remaining slots.");
+Check(RecoveryCodeLogic.MaskEmail("admin@example.com") == "a***@example.com", "The recovery destination must mask the email local part.");
+var recoveryHandler = new FakeHandler();
+using (var recovery = new StoreClient("https://example.supabase.co", "public-key", recoveryHandler))
+{
+    await recovery.RecoverMfa("send", "admin@example.com", "password");
+    await recovery.RecoverMfa("send", "admin@example.com", "password");
+    await recovery.RecoverMfa("verify", "admin@example.com", "password", "1234567890");
+    Check(recoveryHandler.RecoveryRequests.Count == 3, "Send, resend and verify must reach the recovery function.");
+    Check(recoveryHandler.RecoveryRequests[1]?["action"]?.ToString() == "send" && recoveryHandler.RecoveryRequests[2]?["code"]?.ToString() == "1234567890", "Recovery actions and the full code must be preserved.");
+}
+
 var handler = new FakeHandler();
 using (var client = new StoreClient("https://example.supabase.co", "public-key", handler))
 {
@@ -143,11 +157,14 @@ if (args.Length > 0)
     using var assembly = File.OpenRead(args[0]);
     using var pe = new PEReader(assembly);
     var metadata = pe.GetMetadataReader();
-    var handle = metadata.ManifestResources.Single(h => metadata.GetString(metadata.GetManifestResource(h).Name) == "NutrinSports.Admin.Logo.png");
-    var resource = metadata.GetManifestResource(handle);
-    var data = pe.GetSectionData(pe.PEHeaders.CorHeader!.ResourcesDirectory.RelativeVirtualAddress + checked((int)resource.Offset)).GetContent();
-    int length = BitConverter.ToInt32(data.AsSpan(0, 4));
-    Check(data.AsSpan(4, length).SequenceEqual(File.ReadAllBytes("assets/nutrinsports-logo.png")), "Embedded logo must match the storefront logo.");
+    foreach (var (name, path) in new[] { ("NutrinSports.Admin.Logo.png", "assets/nutrinsports-logo.png"), ("NutrinSports.Admin.Training.jpg", "assets/training.jpg") })
+    {
+        var handle = metadata.ManifestResources.Single(h => metadata.GetString(metadata.GetManifestResource(h).Name) == name);
+        var resource = metadata.GetManifestResource(handle);
+        var data = pe.GetSectionData(pe.PEHeaders.CorHeader!.ResourcesDirectory.RelativeVirtualAddress + checked((int)resource.Offset)).GetContent();
+        int length = BitConverter.ToInt32(data.AsSpan(0, 4));
+        Check(data.AsSpan(4, length).SequenceEqual(File.ReadAllBytes(path)), "Embedded asset must match the storefront file.");
+    }
 }
 var contentHandler = new FakeHandler();
 using (var admin = new StoreClient("https://example.supabase.co", "public-key", contentHandler))
@@ -221,6 +238,7 @@ sealed class FakeHandler : HttpMessageHandler
     public bool Admin = true, PolicyReady = true, RejectLogin, Disposed, EmptyContentResult, VerifiedMfa, RejectMfa, MfaVerified, AdminChecked, EnrollmentRequested;
     public List<(string Path, HttpMethod Method, string? Body)> ContentRequests = [];
     public List<(string Path, HttpMethod Method, string? Body)> MethodRequests = [];
+    public List<JsonNode?> RecoveryRequests = [];
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
     public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -228,8 +246,14 @@ sealed class FakeHandler : HttpMessageHandler
         if (!request.Headers.TryGetValues("apikey", out var keys) || keys.Single() != "public-key") throw new Exception("Missing public API key.");
         string path = request.RequestUri!.PathAndQuery;
         string content;
-        if (path.Contains("grant_type=password") && RejectLogin) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
-        if (path.Contains("grant_type=password")) content = "{\"access_token\":\"initial\",\"refresh_token\":\"refresh\",\"expires_in\":1}";
+        if (path == "/functions/v1/admin-mfa-recovery")
+        {
+            if (request.Method != HttpMethod.Post || request.Headers.Authorization is not null) throw new Exception("Unexpected recovery request.");
+            RecoveryRequests.Add(JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult()));
+            content = "{}";
+        }
+        else if (path.Contains("grant_type=password") && RejectLogin) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        else if (path.Contains("grant_type=password")) content = "{\"access_token\":\"initial\",\"refresh_token\":\"refresh\",\"expires_in\":1}";
         else if (path.Contains("grant_type=refresh_token")) { RefreshRequests++; content = "{\"access_token\":\"renewed\",\"refresh_token\":\"refresh2\",\"expires_in\":3600}"; }
         else
         {
