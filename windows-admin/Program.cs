@@ -30,9 +30,9 @@ internal sealed class AdminForm : Form
     private byte[]? protectedSignIn;
     private readonly Label notice = new() { AutoSize = true, MaximumSize = new Size(500, 0), Tag = "muted" };
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
-    private readonly Panel loginScreen = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel loginScreen = new AuthBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
-    private Image? brandLogo;
+    private Image? brandLogo, trainingPhoto;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
     private readonly DataGridView products = Grid("Name", "Price", "Active");
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
@@ -66,6 +66,7 @@ internal sealed class AdminForm : Form
     private Guid? contentId;
     private bool contentBusy, contentLoaded;
     private readonly TabPage methodsTab = new("Contact methods");
+    private readonly TabPage securityTab = new("Settings");
     private readonly DataGridView methodRows = Grid("Heading", "Type", "Order", "Visible");
     private readonly ComboBox methodKind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox methodTitle = new(), methodDescription = new(), methodValue = new(), methodBadge = new(), methodNote = new(), methodAction = new(), methodUrl = new(), methodOrder = new();
@@ -89,21 +90,35 @@ internal sealed class AdminForm : Form
         using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Logo.png")
             ?? throw new InvalidOperationException("The NutrinSports logo is missing from the application."))
         using (var source = Image.FromStream(stream)) brandLogo = new Bitmap(source);
+        using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Training.jpg")
+            ?? throw new InvalidOperationException("The administration background is missing from the application."))
+        using (var source = Image.FromStream(stream)) trainingPhoto = new Bitmap(source);
 
-        var card = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(32), BorderStyle = BorderStyle.FixedSingle, Tag = "card" };
-        card.Controls.Add(Logo(225, 103));
-        card.Controls.Add(new Label { Text = "ADMIN SIGN IN", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 18F, FontStyle.Bold), Margin = new Padding(3, 2, 3, 2) });
-        card.Controls.Add(new Label { Text = "Sign in to manage your store.", AutoSize = true, Tag = "muted", Margin = new Padding(3, 0, 3, 14) });
+        var hero = new AuthHero(trainingPhoto, brandLogo);
+        var card = new AuthCard();
+        var compactLogo = Logo(180, 82); compactLogo.Visible = false; card.Controls.Add(compactLogo);
+        card.Controls.Add(new Label { Text = "SECURE ADMINISTRATION GATEWAY", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Margin = new Padding(3, 2, 3, 8) });
+        card.Controls.Add(new Label { Text = "ADMIN SIGN IN", AutoSize = true, Font = new Font("Impact", 26F), Margin = new Padding(3, 0, 3, 2) });
+        card.Controls.Add(new Label { Text = "━━", AutoSize = true, Tag = "accent", Margin = new Padding(3, 0, 3, 4) });
+        card.Controls.Add(new Label { Text = "Enter your credentials to access the NutrinSports management dashboard.", Width = 360, Height = 42, Tag = "muted", Margin = new Padding(3, 0, 3, 7) });
         LoginField(card, "Supabase URL", url);
-        LoginField(card, "Anon key", key);
+        LoginField(card, "Anon key", key, true);
         LoginField(card, "Email address", email);
-        LoginField(card, "Password", password);
+        LoginField(card, "Password", password, true);
         card.Controls.Add(encryptSignIn);
-        login.Text = "SIGN IN  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
-        login.Margin = new Padding(3, 12, 3, 5);
+        login.Text = "SIGN IN TO DASHBOARD  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
+        login.Margin = new Padding(3, 10, 3, 5);
+        foreach (var link in new[] { recoverMfa, forgetSignIn }) { link.Tag = "link"; link.Width = 360; link.Height = 30; link.AutoSize = false; link.TextAlign = ContentAlignment.MiddleLeft; }
         card.Controls.Add(login); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
-        loginScreen.Controls.Add(card);
-        void CenterCard() => card.Location = new Point(Math.Max(24, (loginScreen.ClientSize.Width - card.Width) / 2), Math.Max(24, (loginScreen.ClientSize.Height - card.Height) / 2));
+        card.Controls.Add(new Label { Text = "Protected on this Windows account", AutoSize = true, Tag = "muted", Margin = new Padding(3, 6, 3, 0) });
+        loginScreen.Controls.Add(hero); loginScreen.Controls.Add(card); card.BringToFront();
+        void CenterCard()
+        {
+            bool showHero = loginScreen.ClientSize.Width >= 1000;
+            int leftWidth = showHero ? loginScreen.ClientSize.Width / 2 : 0;
+            hero.Visible = showHero; compactLogo.Visible = !showHero; hero.Bounds = new Rectangle(0, 0, leftWidth, loginScreen.ClientSize.Height);
+            card.Location = new Point(Math.Max(16, leftWidth + (loginScreen.ClientSize.Width - leftWidth - card.Width) / 2), Math.Max(16, (loginScreen.ClientSize.Height - card.Height) / 2));
+        }
         loginScreen.Resize += (_, _) => CenterCard();
         card.SizeChanged += (_, _) => CenterCard();
 
@@ -131,14 +146,19 @@ internal sealed class AdminForm : Form
         forgetSignIn.Click += (_, _) => ForgetSignIn();
         recoverMfa.Click += async (_, _) => await RecoverAuthenticator();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
-        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); };
+        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); trainingPhoto?.Dispose(); };
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
-    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input)
+    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input, bool canReveal = false)
     {
-        panel.Controls.Add(new Label { Text = title, Width = 360, Height = 22, Margin = new Padding(3, 2, 3, 0) });
-        input.Width = 360; input.Margin = new Padding(3, 0, 3, 8); panel.Controls.Add(input);
+        panel.Controls.Add(new Label { Text = title, Width = 360, Height = 21, Margin = new Padding(3, 2, 3, 0) });
+        if (!canReveal) { input.Width = 360; input.Margin = new Padding(3, 0, 3, 8); panel.Controls.Add(input); return; }
+        var row = new FlowLayoutPanel { Width = 360, Height = 35, WrapContents = false, Margin = new Padding(3, 0, 3, 5) };
+        input.Width = 285; input.Margin = new Padding(0, 0, 4, 0);
+        var reveal = new Button { Text = "Show", Width = 68, Height = 28, Margin = Padding.Empty, AccessibleName = $"Show {title}" };
+        reveal.Click += (_, _) => { input.UseSystemPasswordChar = !input.UseSystemPasswordChar; reveal.Text = input.UseSystemPasswordChar ? "Show" : "Hide"; reveal.AccessibleName = $"{reveal.Text} {title}"; };
+        row.Controls.Add(input); row.Controls.Add(reveal); panel.Controls.Add(row);
     }
 
     private static DataGridView Grid(params string[] columns)
@@ -187,10 +207,9 @@ internal sealed class AdminForm : Form
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
             AcceptButton = null;
-            if (!client.HasVerifiedAuthenticator)
-                MessageBox.Show(this, "Google Authenticator is not enabled. Open Settings to set up two-factor authentication.", "Secure your account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            bool openSettings = !client.HasVerifiedAuthenticator && AuthDialogs.ShowSecurityWarning(this) == DialogResult.OK;
             try { await Run(async () => { await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings(); }); }
-            finally { tabs.Enabled = true; }
+            finally { tabs.Enabled = true; if (openSettings) tabs.SelectedTab = securityTab; }
         }
         catch (Exception ex)
         {
@@ -305,7 +324,7 @@ internal sealed class AdminForm : Form
 
     private TabPage SecurityTab()
     {
-        var tab = new TabPage("Settings");
+        var tab = securityTab;
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24) };
         panel.Controls.Add(new Label { Text = "TWO-FACTOR AUTHENTICATION", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold) });
         panel.Controls.Add(new Label { Text = "Use Google Authenticator to protect admin sign-in.", AutoSize = true, Margin = new Padding(3, 12, 3, 12) });
@@ -350,11 +369,13 @@ internal sealed class AdminForm : Form
             using var recoveryClient = new StoreClient(details.Url, details.Key);
             loginNotice.Text = "Sending recovery code…";
             await recoveryClient.RecoverMfa("send", details.Email.Trim(), details.Password);
-            var code = PromptCode("Recover authenticator", "Enter the one-time code sent to your administrator email address.");
-            if (code is null) { loginNotice.Text = "Recovery cancelled."; return; }
-            loginNotice.Text = "Verifying recovery code…";
-            await recoveryClient.RecoverMfa("verify", details.Email.Trim(), details.Password, code);
-            loginNotice.Text = "Authenticator removed. Sign in and enable it again in Settings.";
+            using var dialog = new RecoveryDialog(details.Email.Trim(),
+                code => recoveryClient.RecoverMfa("verify", details.Email.Trim(), details.Password, code),
+                () => recoveryClient.RecoverMfa("send", details.Email.Trim(), details.Password));
+            loginNotice.Text = "";
+            loginNotice.Text = dialog.ShowDialog(this) == DialogResult.OK
+                ? "Authenticator removed. Sign in and enable it again in Settings."
+                : "Recovery cancelled.";
         }
         catch (Exception ex) { loginNotice.Text = ex.Message; }
         finally

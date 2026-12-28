@@ -49,13 +49,15 @@ internal static class AdminTheme
                 label.BackColor = Color.Transparent;
                 break;
             case Button button:
+                bool link = Equals(button.Tag, "link");
                 bool primary = Equals(button.Tag, "primary") || button.Text.StartsWith("Save", StringComparison.OrdinalIgnoreCase) || button.Text.StartsWith("Update", StringComparison.OrdinalIgnoreCase);
                 button.UseVisualStyleBackColor = false;
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderColor = primary ? Yellow : Border;
+                if (link) button.FlatAppearance.BorderSize = 0;
                 button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 221, 82) : Color.FromArgb(53, 53, 60);
-                button.BackColor = primary ? Yellow : Input;
-                button.ForeColor = primary ? Background : Foreground;
+                button.BackColor = primary ? Yellow : link ? Surface : Input;
+                button.ForeColor = primary ? Background : link ? Muted : Foreground;
                 button.Padding = new Padding(8, 4, 8, 4);
                 break;
             case TextBoxBase text:

@@ -71,7 +71,13 @@ After signing in, use **Settings → Enable Google Authenticator**. Scan the QR 
 
 <!-- coderabbit-ai-generated-section:v1:b460aeacbf80fd5d4df7db88ca7812d8383c093e70c9b1d46d157df94b779a31 -->
 
-If the authenticator is lost, enter the URL, public anon key, administrator email and password, select encrypted local sign-in, and choose **Lost authenticator? Recover by email**. A valid email code removes that account's TOTP factors and revokes existing sessions. Previously issued access tokens can remain valid until they expire. Sign in again and enroll a new authenticator. Recovery is limited to five requests per 15 minutes per account. Email recovery means access to both the password and email can disable the second factor.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:18c6a26d0e3bc03e8e507fbfe58efbdd9d2877968d1664627bd59d7940805d1d -->
+
+If the authenticator is lost, enter the URL, public anon key, administrator email and password, select encrypted local sign-in, and choose **Lost authenticator? Recover by email**. Enter or paste the email code in the recovery window; use **Resend email** to request another code or **Back to admin sign-in** to cancel. A valid email code removes that account's TOTP factors and revokes existing sessions. Previously issued access tokens can remain valid until they expire. Sign in again and enroll a new authenticator. Recovery is limited to five requests per 15 minutes per account. Email recovery means access to both the password and email can disable the second factor.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
