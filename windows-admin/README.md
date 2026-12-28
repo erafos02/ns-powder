@@ -23,7 +23,13 @@ The Windows app manages Supabase products and orders and edits the website sourc
    ```
 
    To revoke access, delete the corresponding row from `public.store_admins`. Administrators can see customer and delivery details and manage products and order status. Ordinary authenticated users cannot do so.
-4. Start the app, enter the project URL and **public anon key** from `supabase-config.js`, then sign in. Do not use the service-role or secret key. Credentials are kept in memory only and must be entered again on restart. Internet access is required for database administration.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4e2887824e4b4ca8859f4aefc16d49d6d81ad1b8bf5930afe65937ebbd009194 -->
+
+4. Start the app and enter the project URL, **public anon key**, administrator email and password. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

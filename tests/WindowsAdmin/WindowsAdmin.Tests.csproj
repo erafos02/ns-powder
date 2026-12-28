@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../windows-admin/StoreClient.cs" Link="StoreClient.cs" />
     <Compile Include="../../windows-admin/AdminLogin.cs" Link="AdminLogin.cs" />
+    <Compile Include="../../windows-admin/CredentialStore.cs" Link="CredentialStore.cs" />
     <Compile Include="../../windows-admin/PageContentService.cs" Link="PageContentService.cs" />
     <Compile Include="../../windows-admin/ContactMethodService.cs" Link="ContactMethodService.cs" />
   </ItemGroup>
