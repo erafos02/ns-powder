@@ -87,12 +87,13 @@ internal sealed class StoreClient : IDisposable
         return factors.Select(f => f as JsonObject ?? throw new InvalidOperationException("Invalid authenticator factor.")).ToList();
     }
 
-    public async Task<(string Id, string Secret)> EnrollTotp()
+    public async Task<(string Id, string Secret, string? Uri)> EnrollTotp()
     {
         var factor = await Request("/auth/v1/factors", HttpMethod.Post,
             new { factor_type = "totp", friendly_name = "NutrinSports Admin", issuer = "NutrinSports" });
         return (factor?["id"]?.ToString() ?? throw new InvalidOperationException("Could not set up authenticator."),
-            factor?["totp"]?["secret"]?.ToString() ?? throw new InvalidOperationException("Could not set up authenticator."));
+            factor?["totp"]?["secret"]?.ToString() ?? throw new InvalidOperationException("Could not set up authenticator."),
+            factor?["totp"]?["uri"]?.ToString());
     }
 
     public async Task VerifyFactor(string factorId, string code)
