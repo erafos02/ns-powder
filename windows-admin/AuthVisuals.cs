@@ -65,57 +65,56 @@ internal sealed class AuthCard : FlowLayoutPanel
     }
 }
 
-internal sealed class AuthHero(Image? photo, Image? logo) : Control
+internal sealed class AuthHero(Image? reference, Image? logo) : Control
 {
     public AuthHero() : this(null, null) { }
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (Width <= 0 || Height <= 0) return;
+        if (Width <= 0 || Height <= 0 || reference is null) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (photo is not null)
-        {
-            float scale = Math.Max((float)Width / photo.Width, (float)Height / photo.Height);
-            float sw = Width / scale, sh = Height / scale;
-            g.DrawImage(photo, ClientRectangle, new RectangleF((photo.Width - sw) / 2, (photo.Height - sh) / 2, sw, sh), GraphicsUnit.Pixel);
-        }
-        using (var overlay = new SolidBrush(Color.FromArgb(205, 8, 9, 11))) g.FillRectangle(overlay, ClientRectangle);
-        using (var shade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(0, 9, 10, 12), Color.FromArgb(180, 5, 6, 8), 90f)) g.FillRectangle(shade, ClientRectangle);
-        using (var glowShape = new GraphicsPath())
-        {
-            glowShape.AddEllipse(Width / 2, -Height / 4, Width, Height);
-            using var glow = new PathGradientBrush(glowShape) { CenterColor = Color.FromArgb(48, 255, 205, 32), SurroundColors = [Color.FromArgb(0, 255, 205, 32)] };
-            g.FillPath(glow, glowShape);
-        }
+        g.Clear(AuthVisuals.Background);
         using (var grid = new Pen(Color.FromArgb(35, 160, 160, 165)))
         {
             for (int x = 0; x < Width; x += 56) g.DrawLine(grid, x, 0, x, Height);
             for (int y = 0; y < Height; y += 56) g.DrawLine(grid, 0, y, Width, y);
         }
-        int left = Math.Max(32, Width / 14), top = Math.Max(44, (Height - 520) / 2);
-        if (logo is not null) g.DrawImage(logo, new Rectangle(left, top, 210, 96));
-        float headlineSize = Math.Clamp(Width / 8.5f, 38f, 70f);
-        using var headline = new Font("Impact", headlineSize, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var body = new Font("Segoe UI", 16, FontStyle.Regular, GraphicsUnit.Pixel);
+        float scale = Math.Min((float)Width / reference.Width, Math.Max(0.1f, (Height - 145f) / reference.Height));
+        float imageWidth = reference.Width * scale, imageHeight = reference.Height * scale;
+        g.DrawImage(reference, new RectangleF(0, 0, imageWidth, imageHeight));
+        // Keep the application's existing logo rather than substituting an asset from the reference.
+        if (logo is not null)
+        {
+            var logoArea = new RectangleF(43 * scale, 143 * scale, 207 * scale, 98 * scale);
+            using var backing = new SolidBrush(Color.FromArgb(14, 14, 16));
+            g.FillRectangle(backing, logoArea);
+            g.DrawImage(logo, logoArea);
+        }
+        using var small = new Font("Segoe UI", Math.Max(9, 10 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var heading = new Font("Segoe UI", Math.Max(9, 10 * scale), FontStyle.Bold, GraphicsUnit.Pixel);
         using var white = new SolidBrush(Color.White);
-        using var accent = new SolidBrush(AuthVisuals.Yellow);
-        using var muted = new SolidBrush(Color.FromArgb(185, 185, 191));
-        float yText = top + 118;
-        g.DrawString("CONTROL", headline, white, left, yText);
-        g.DrawString("THE", headline, white, left, yText + headlineSize * 1.04f);
-        var theWidth = g.MeasureString("THE", headline).Width;
-        g.DrawString("FUEL.", headline, accent, left + theWidth - 10, yText + headlineSize * 1.04f);
-        float descriptionY = yText + headlineSize * 2.26f;
-        g.DrawString("The central administration portal for inventory,\norders, and store management.", body, muted, left, descriptionY);
-        using var badgeFont = new Font("Segoe UI", 10, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var badgeFill = new SolidBrush(Color.FromArgb(190, 34, 34, 38));
-        using var badgeBorder = new Pen(Color.FromArgb(80, 80, 86));
-        int badgeY = (int)(descriptionY + 67);
-        using (var badge = AuthVisuals.Rounded(new Rectangle(left, badgeY, 166, 42), 8)) { g.FillPath(badgeFill, badge); g.DrawPath(badgeBorder, badge); }
-        using (var badge = AuthVisuals.Rounded(new Rectangle(left + 176, badgeY, 160, 42), 8)) { g.FillPath(badgeFill, badge); g.DrawPath(badgeBorder, badge); }
-        g.DrawString("●  STORE MANAGEMENT", badgeFont, white, left + 10, badgeY + 14);
-        g.DrawString("◆  ADMIN ACCESS", badgeFont, accent, left + 188, badgeY + 14);
+        using var muted = new SolidBrush(AuthVisuals.Muted);
+        using var fill = new SolidBrush(Color.FromArgb(225, 34, 34, 38));
+        using var border = new Pen(AuthVisuals.Border);
+        float left = 44 * scale, annotationY = imageHeight + 5;
+        g.DrawString("Analytics is not available in this version.", small, muted, left, annotationY);
+        int badgeY = (int)(annotationY + 21 * scale);
+        int badgeWidth = (int)(174 * scale), badgeHeight = (int)(50 * scale);
+        if (badgeWidth > 20 && badgeHeight > 20)
+        {
+            int firstX = (int)left, secondX = (int)(left + 184 * scale);
+            using (var first = AuthVisuals.Rounded(new Rectangle(firstX, badgeY, badgeWidth, badgeHeight), 7)) { g.FillPath(fill, first); g.DrawPath(border, first); }
+            using (var second = AuthVisuals.Rounded(new Rectangle(secondX, badgeY, badgeWidth, badgeHeight), 7)) { g.FillPath(fill, second); g.DrawPath(border, second); }
+            g.DrawString("Active Orders", heading, white, firstX + 9 * scale, badgeY + 7 * scale);
+            g.DrawString("Live · not checked", small, muted, firstX + 9 * scale, badgeY + 25 * scale);
+            g.DrawString("Authorized Access Only", heading, white, secondX + 9 * scale, badgeY + 7 * scale);
+            g.DrawString("System Online · not checked", small, muted, secondX + 9 * scale, badgeY + 25 * scale);
+        }
+        string version = typeof(AuthHero).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+        float footerY = Math.Max(badgeY + badgeHeight + 8, Height - 38);
+        g.DrawString("POWERED BY NUTRINSPORTS TECH // v2.4.1 (design reference)", small, muted, left, footerY);
+        g.DrawString($"App version: v{version}", small, muted, left, footerY + 15);
     }
 }
 
@@ -138,5 +137,91 @@ internal sealed class AuthShield : Control
         using var text = new SolidBrush(AuthVisuals.Yellow);
         using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString("!", font, text, new RectangleF(45, 40, 60, 69), centered);
+    }
+}
+
+internal sealed class AuthInputRow : FlowLayoutPanel
+{
+    public AuthInputRow()
+    {
+        Width = 360; Height = 35; WrapContents = false; Padding = new Padding(3, 3, 3, 2);
+        Margin = new Padding(3, 0, 3, 6); Tag = "input"; DoubleBuffered = true;
+    }
+    protected override void OnEnter(EventArgs e) { base.OnEnter(e); Invalidate(); }
+    protected override void OnLeave(EventArgs e) { base.OnLeave(e); Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var border = new Pen(ContainsFocus ? AuthVisuals.Yellow : AuthVisuals.Border);
+        e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+    }
+}
+
+internal sealed class AuthInputIcon(string kind) : Control
+{
+    public AuthInputIcon() : this("") { }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(AuthVisuals.Muted, 1.4f);
+        var g = e.Graphics;
+        if (kind == "database")
+        {
+            g.DrawEllipse(pen, 7, 6, 12, 5); g.DrawLine(pen, 7, 9, 7, 18); g.DrawLine(pen, 19, 9, 19, 18);
+            g.DrawArc(pen, 7, 14, 12, 7, 0, 180); g.DrawArc(pen, 7, 10, 12, 7, 0, 180);
+        }
+        else if (kind == "mail")
+        {
+            g.DrawRectangle(pen, 6, 8, 15, 11); g.DrawLine(pen, 6, 8, 13, 14); g.DrawLine(pen, 21, 8, 13, 14);
+        }
+        else if (kind == "key")
+        {
+            g.DrawEllipse(pen, 12, 5, 7, 7); g.DrawLine(pen, 13, 11, 7, 18); g.DrawLine(pen, 8, 16, 10, 18);
+        }
+        else if (kind == "lock")
+        {
+            g.DrawArc(pen, 9, 4, 9, 12, 180, 180); g.DrawRectangle(pen, 7, 11, 13, 9);
+        }
+    }
+}
+
+internal sealed class AuthMfaStatus : Control
+{
+    public AuthMfaStatus()
+    {
+        Width = 360; Height = 42; Tag = "card"; AccessibleRole = AccessibleRole.StaticText;
+        AccessibleName = "Two-Factor Auth Enabled"; AccessibleDescription = "Status unknown before sign-in.";
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var track = AuthVisuals.Rounded(new Rectangle(2, 5, 18, 11), 5);
+        using var fill = new SolidBrush(Color.FromArgb(45, 45, 52)); using var border = new Pen(AuthVisuals.Border);
+        using var dot = new SolidBrush(AuthVisuals.Muted); using var text = new SolidBrush(AuthVisuals.Muted);
+        using var font = new Font("Segoe UI", 10, FontStyle.Regular, GraphicsUnit.Pixel);
+        e.Graphics.FillPath(fill, track); e.Graphics.DrawPath(border, track); e.Graphics.FillEllipse(dot, 5, 7, 7, 7);
+        e.Graphics.DrawString("Two-Factor Auth Enabled", font, text, 27, 3);
+        e.Graphics.DrawString("Status unknown before sign-in", font, text, 27, 20);
+    }
+}
+
+internal sealed class AuthGatewayTag : Control
+{
+    public AuthGatewayTag()
+    {
+        Width = 202; Height = 24; Tag = "card"; AccessibleRole = AccessibleRole.StaticText;
+        AccessibleName = "Secure administration gateway";
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var shape = AuthVisuals.Rounded(new Rectangle(0, 1, Width - 1, Height - 3), 10);
+        using var fill = new SolidBrush(Color.FromArgb(55, 255, 204, 24));
+        using var border = new Pen(Color.FromArgb(115, 255, 204, 24));
+        using var text = new SolidBrush(AuthVisuals.Yellow);
+        using var font = new Font("Segoe UI", 9, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        e.Graphics.FillPath(fill, shape); e.Graphics.DrawPath(border, shape);
+        e.Graphics.DrawString("SECURE ADMINISTRATION GATEWAY", font, text, ClientRectangle, align);
     }
 }

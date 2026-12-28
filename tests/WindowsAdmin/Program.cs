@@ -9,9 +9,11 @@ static void Check(bool condition, string message) { if (!condition) throw new Ex
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
-Check(RecoveryCodeLogic.IsValid("123456") && RecoveryCodeLogic.IsValid("1234567890"), "Recovery must accept codes of six through ten digits.");
+Check(RecoveryCodeLogic.IsValid("123456") && RecoveryCodeLogic.IsValid("12345678") && RecoveryCodeLogic.IsValid("1234567890"), "Recovery must accept codes of six through ten digits.");
 Check(!RecoveryCodeLogic.IsValid("12345") && !RecoveryCodeLogic.IsValid("12345678901") && !RecoveryCodeLogic.IsValid("12345a"), "Invalid recovery codes must be rejected.");
 Check(RecoveryCodeLogic.DigitsForSlot("12 34-56", 0) == "123456" && RecoveryCodeLogic.DigitsForSlot("123456", 8) == "12", "Pasted codes must fit the remaining slots.");
+Check(RecoveryCodeLogic.VisibleSlotCount(-1) == 8 && RecoveryCodeLogic.VisibleSlotCount(7) == 8 && RecoveryCodeLogic.VisibleSlotCount(8) == 9 && RecoveryCodeLogic.VisibleSlotCount(9) == 10, "Show eight slots by default and expand only for longer codes.");
+Check(RecoveryCodeLogic.FocusAfterEntry(6, 1) == 7 && RecoveryCodeLogic.FocusAfterEntry(7, 1) == 7 && RecoveryCodeLogic.FocusAfterEntry(7, 2) == 8 && RecoveryCodeLogic.FocusAfterEntry(8, 2) == 9 && RecoveryCodeLogic.FocusAfterEntry(0, 8) == 7, "Entry and paste must preserve eight-slot and longer-code navigation.");
 Check(RecoveryCodeLogic.MaskEmail("admin@example.com") == "a***@example.com", "The recovery destination must mask the email local part.");
 var recoveryHandler = new FakeHandler();
 using (var recovery = new StoreClient("https://example.supabase.co", "public-key", recoveryHandler))
@@ -157,7 +159,7 @@ if (args.Length > 0)
     using var assembly = File.OpenRead(args[0]);
     using var pe = new PEReader(assembly);
     var metadata = pe.GetMetadataReader();
-    foreach (var (name, path) in new[] { ("NutrinSports.Admin.Logo.png", "assets/nutrinsports-logo.png"), ("NutrinSports.Admin.Training.jpg", "assets/training.jpg") })
+    foreach (var (name, path) in new[] { ("NutrinSports.Admin.Logo.png", "assets/nutrinsports-logo.png"), ("NutrinSports.Admin.Training.jpg", "assets/training.jpg"), ("NutrinSports.Admin.SignInHero.png", "assets/admin-signin-hero.png") })
     {
         var handle = metadata.ManifestResources.Single(h => metadata.GetString(metadata.GetManifestResource(h).Name) == name);
         var resource = metadata.GetManifestResource(handle);

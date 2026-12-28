@@ -13,6 +13,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../assets/nutrinsports-logo.png" LogicalName="NutrinSports.Admin.Logo.png" />
     <EmbeddedResource Include="../assets/training.jpg" LogicalName="NutrinSports.Admin.Training.jpg" />
+    <EmbeddedResource Include="../assets/admin-signin-hero.png" LogicalName="NutrinSports.Admin.SignInHero.png" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
