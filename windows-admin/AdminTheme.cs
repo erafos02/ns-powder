@@ -71,6 +71,11 @@ internal static class AdminTheme
                 combo.ForeColor = Foreground;
                 combo.FlatStyle = FlatStyle.Flat;
                 break;
+            case TreeView tree:
+                tree.BackColor = Surface;
+                tree.ForeColor = Foreground;
+                tree.BorderStyle = BorderStyle.None;
+                break;
             case NumericUpDown number:
                 number.BackColor = Input;
                 number.ForeColor = Foreground;

@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../windows-admin/DirectoryLogic.cs" Link="DirectoryLogic.cs" />
+    <Compile Include="../../windows-admin/OrderSummary.cs" Link="OrderSummary.cs" />
     <Compile Include="../../windows-admin/StoreClient.cs" Link="StoreClient.cs" />
     <Compile Include="../../windows-admin/AdminLogin.cs" Link="AdminLogin.cs" />
     <Compile Include="../../windows-admin/AuthenticatorSetup.cs" Link="AuthenticatorSetup.cs" />

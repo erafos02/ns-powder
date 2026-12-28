@@ -34,6 +34,7 @@ internal sealed class AdminForm : Form
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
     private Image? brandLogo, loginHero;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
+    private readonly Dictionary<DataGridView, DirectoryPanel> directories = new();
     private readonly DataGridView products = Grid("Name", "Price", "Active");
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
     private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
@@ -67,6 +68,8 @@ internal sealed class AdminForm : Form
     private bool contentBusy, contentLoaded;
     private readonly TabPage methodsTab = new("Contact methods");
     private readonly TabPage securityTab = new("Settings");
+    private readonly Label securityStatus = new() { AutoSize = true, Tag = "muted" };
+    private readonly Button enableSecurity = new() { Text = "Enable Google Authenticator", AutoSize = true, Tag = "primary" };
     private readonly DataGridView methodRows = Grid("Heading", "Type", "Order", "Visible");
     private readonly ComboBox methodKind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox methodTitle = new(), methodDescription = new(), methodValue = new(), methodBadge = new(), methodNote = new(), methodAction = new(), methodUrl = new(), methodOrder = new();
@@ -76,6 +79,8 @@ internal sealed class AdminForm : Form
     private bool methodsBusy, methodsLoaded;
     private readonly TextBox folder = new() { Width = 480, ReadOnly = true };
     private readonly ComboBox file = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
+    private readonly TreeView websiteFiles = new() { Dock = DockStyle.Fill, HideSelection = false };
+    private bool changingTree;
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
@@ -83,7 +88,7 @@ internal sealed class AdminForm : Form
 
     public AdminForm()
     {
-        Text = "NutrinSports administration";
+        Text = "NutrinSports Administration Console • Admin Portal";
         Width = 1250; Height = 850; MinimumSize = new Size(850, 600); WindowState = FormWindowState.Maximized;
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10F);
@@ -132,7 +137,7 @@ internal sealed class AdminForm : Form
         workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize)); workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(24, 12, 24, 12), Tag = "card" };
         bar.Controls.Add(Logo(165, 75));
-        bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
+        bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
         bar.Controls.Add(notice);
         tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab()); tabs.TabPages.Add(SecurityTab());
         tabs.SelectedIndexChanged += async (_, _) => {
@@ -193,13 +198,26 @@ internal sealed class AdminForm : Form
         foreach (var column in columns) grid.Columns.Add(column, column);
         return grid;
     }
+    private void AddRowActions(DataGridView grid, Func<Task> delete)
+    {
+        grid.Columns.Add(new DataGridViewButtonColumn { Name = "edit_action", HeaderText = "", Text = "Edit", UseColumnTextForButtonValue = true, FillWeight = 35, FlatStyle = FlatStyle.Flat });
+        grid.Columns.Add(new DataGridViewButtonColumn { Name = "delete_action", HeaderText = "", Text = "Delete", UseColumnTextForButtonValue = true, FillWeight = 40, FlatStyle = FlatStyle.Flat });
+        grid.CellContentClick += async (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || grid.Columns[e.ColumnIndex].Name is not ("edit_action" or "delete_action")) return;
+            grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true;
+            if (grid.Columns[e.ColumnIndex].Name == "delete_action") await Run(delete);
+        };
+    }
     private static Button Button(string text, EventHandler action)
     {
-        var button = new Button { Text = text, AutoSize = true }; button.Click += action; return button;
+        var button = new Button { Text = text, AutoSize = true }; if (text.StartsWith("New ", StringComparison.OrdinalIgnoreCase)) button.Tag = "primary"; button.Click += action; return button;
     }
     private static void Field(FlowLayoutPanel panel, string title, Control input)
     {
-        panel.Controls.Add(new Label { Text = title, Width = 300, AutoSize = false }); input.Width = 300; panel.Controls.Add(input);
+        var label = new Label { Text = title, AutoSize = false, Height = 22, Margin = new Padding(3, 9, 3, 2) };
+        void ResizeField() { var width = Math.Max(210, panel.ClientSize.Width - panel.Padding.Horizontal - 28); label.Width = width; input.Width = width; }
+        panel.Controls.Add(label); panel.Controls.Add(input); panel.Resize += (_, _) => ResizeField(); ResizeField();
     }
     private async Task Run(Func<Task> action)
     {
@@ -229,6 +247,7 @@ internal sealed class AdminForm : Form
                 throw new InvalidOperationException("Could not save the encrypted sign-in on this Windows account. Check local storage and try again.");
             }
             client?.Dispose(); client = next; password.Clear(); contentLoaded = false; methodsLoaded = false;
+            UpdateSecurityStatus();
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
@@ -350,12 +369,22 @@ internal sealed class AdminForm : Form
 
     private TabPage SecurityTab()
     {
-        var tab = securityTab;
-        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24) };
-        panel.Controls.Add(new Label { Text = "TWO-FACTOR AUTHENTICATION", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold) });
-        panel.Controls.Add(new Label { Text = "Use Google Authenticator to protect admin sign-in.", AutoSize = true, Margin = new Padding(3, 12, 3, 12) });
-        panel.Controls.Add(Button("Enable Google Authenticator", async (_, _) => await Run(EnableAuthenticator)));
-        tab.Controls.Add(panel); return tab;
+        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24), Tag = "card" };
+        panel.Controls.Add(new Label { Text = "Security Settings", AutoSize = true, Font = new Font("Segoe UI", 16F, FontStyle.Bold) });
+        panel.Controls.Add(new Label { Text = "Manage administrator authentication.", AutoSize = true, Tag = "muted", Margin = new Padding(3, 4, 3, 18) });
+        panel.Controls.Add(new Label { Text = "TWO-FACTOR AUTHENTICATION (2FA)", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 15F, FontStyle.Bold) });
+        panel.Controls.Add(securityStatus);
+        panel.Controls.Add(new Label { Text = "Use Google Authenticator to protect admin sign-in with an extra layer of security.", AutoSize = true, Margin = new Padding(3, 12, 3, 12) });
+        panel.Controls.Add(new Label { Text = "• Generates a six-digit verification code on your mobile device\n• Supported apps include Google Authenticator and other TOTP apps", AutoSize = true, Tag = "muted", Margin = new Padding(3, 4, 3, 16) });
+        enableSecurity.Click += async (_, _) => await Run(EnableAuthenticator);
+        panel.Controls.Add(enableSecurity);
+        securityTab.Controls.Add(panel); return securityTab;
+    }
+
+    private void UpdateSecurityStatus()
+    {
+        securityStatus.Text = client is null ? "Status unavailable" : client.HasVerifiedAuthenticator ? "Enabled" : "Not enabled";
+        enableSecurity.Enabled = client is not null && !client.HasVerifiedAuthenticator;
     }
 
     private async Task EnableAuthenticator()
@@ -374,6 +403,7 @@ internal sealed class AdminForm : Form
             try
             {
                 await client.VerifyFactor(factor.Id, code);
+                UpdateSecurityStatus();
                 MessageBox.Show(this, "Google Authenticator is enabled for your account.", "2FA enabled", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -415,20 +445,22 @@ internal sealed class AdminForm : Form
     {
         var tab = new TabPage("Products");
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadProducts)));
-        controls.Controls.Add(Button("New product", (_, _) => ClearProduct()));
-        left.Controls.Add(controls, 0, 0); left.Controls.Add(products, 0, 1);
-        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
-        Field(edit, "Name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
+        controls.Controls.Add(Button("New product", (_, _) => { products.ClearSelection(); ClearProduct(); }));
+        var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"));
+        directories[products] = directory;
+        AddRowActions(products, DeleteProduct);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
+        edit.Controls.Add(new Label { Text = "Edit Product Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
+        detail.Multiline = true; detail.Height = 64; detail.ScrollBars = ScrollBars.Vertical;
+        Field(edit, "Product name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
         Field(edit, "Original price (optional)", originalPrice); Field(edit, "Image URL (optional)", imageUrl); Field(edit, "Category", productCategory); edit.Controls.Add(active);
         edit.Controls.Add(Button("Save product", async (_, _) => await Run(SaveProduct)));
         edit.Controls.Add(Button("Delete product", async (_, _) => await Run(DeleteProduct)));
         edit.Controls.Add(new Label { Text = "Products already used in orders cannot be deleted. Hide them instead.", Width = 300, Height = 45 });
         products.SelectionChanged += (_, _) => SelectProduct();
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
     }
     private async Task LoadProducts()
     {
@@ -436,10 +468,10 @@ internal sealed class AdminForm : Form
         products.Rows.Clear();
         foreach (var p in rows)
         {
-            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", p["active"]?.ToString() ?? "");
+            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", ((bool?)p["active"] == true ? "Visible" : "Hidden"));
             products.Rows[index].Tag = p;
         }
-        products.ClearSelection(); ClearProduct();
+        products.ClearSelection(); ClearProduct(); directories[products].RefreshRows();
     }
     private void ClearProduct()
     {
@@ -481,13 +513,14 @@ internal sealed class AdminForm : Form
     {
         var tab = new TabPage("Categories");
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadCategories)));
         controls.Controls.Add(Button("New category", (_, _) => { categories.ClearSelection(); ClearCategory(); }));
-        left.Controls.Add(controls, 0, 0); left.Controls.Add(categories, 0, 1);
-        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+        var directory = new DirectoryPanel("Category Directory", categories, controls, c => (bool?)c["active"] == true ? "Visible" : "Hidden");
+        directories[categories] = directory;
+        AddRowActions(categories, DeleteCategory);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
+        edit.Controls.Add(new Label { Text = "Edit Category Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
         Field(edit, "Name", categoryName); Field(edit, "Display order (lowest first)", categoryOrder); Field(edit, "Image (optional)", categoryImage);
         edit.Controls.Add(Button("Choose image", (_, _) => {
             using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose category image" };
@@ -499,7 +532,7 @@ internal sealed class AdminForm : Form
         edit.Controls.Add(Button("Save category", async (_, _) => await Run(SaveCategory)));
         edit.Controls.Add(Button("Delete category", async (_, _) => await Run(DeleteCategory)));
         categories.SelectionChanged += (_, _) => SelectCategory();
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
     }
     private async Task LoadCategories()
     {
@@ -507,11 +540,11 @@ internal sealed class AdminForm : Form
         categories.Rows.Clear(); productCategory.Items.Clear(); productCategory.Items.Add(new CategoryChoice("No category", null));
         foreach (var category in rows)
         {
-            int index = categories.Rows.Add(category["name"]?.ToString() ?? "", category["sort_order"]?.ToString() ?? "", category["active"]?.ToString() ?? "");
+            int index = categories.Rows.Add(category["name"]?.ToString() ?? "", category["sort_order"]?.ToString() ?? "", ((bool?)category["active"] == true ? "Visible" : "Hidden"));
             categories.Rows[index].Tag = category;
             productCategory.Items.Add(new CategoryChoice(category["name"]?.ToString() ?? "", category["id"]?.ToString()));
         }
-        productCategory.SelectedIndex = 0; categories.ClearSelection(); ClearCategory();
+        productCategory.SelectedIndex = 0; categories.ClearSelection(); ClearCategory(); directories[categories].RefreshRows();
     }
     private void ClearCategory()
     {
@@ -558,8 +591,6 @@ internal sealed class AdminForm : Form
     {
         var tab = new TabPage("Slides");
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(async () => { await LoadSlides(); await LoadSlideSettings(); })));
         controls.Controls.Add(Button("New slide", (_, _) => { slides.ClearSelection(); ClearSlide(); }));
@@ -568,8 +599,11 @@ internal sealed class AdminForm : Form
         controls.Controls.Add(slideInterval);
         controls.Controls.Add(saveSlideSettings);
         saveSlideSettings.Click += async (_, _) => await Run(SaveSlideSettings);
-        left.Controls.Add(controls, 0, 0); left.Controls.Add(slides, 0, 1);
-        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+        var directory = new DirectoryPanel("Homepage Slides", slides, controls, s => (bool?)s["active"] == true ? "Visible" : "Hidden");
+        directories[slides] = directory;
+        AddRowActions(slides, DeleteSlide);
+        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
+        edit.Controls.Add(new Label { Text = "Edit Slide Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
         Field(edit, "Title / image description", slideTitle);
         Field(edit, "Link URL (optional)", slideLink);
         Field(edit, "Display order (lowest first)", slideOrder);
@@ -578,12 +612,13 @@ internal sealed class AdminForm : Form
             using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose slide image" };
             if (dialog.ShowDialog(this) == DialogResult.OK) { selectedSlideFile = dialog.FileName; slideImage.Text = Path.GetFileName(dialog.FileName); }
         }));
+        edit.Controls.Add(Button("Remove image", (_, _) => { selectedSlideFile = null; slideImagePath = null; slideImage.Clear(); }));
         edit.Controls.Add(new Label { Text = "JPG, PNG or WebP, up to 10 MB. The whole image is shown.", Width = 300, Height = 40 });
         edit.Controls.Add(slideActive);
         edit.Controls.Add(Button("Save slide", async (_, _) => await Run(SaveSlide)));
         edit.Controls.Add(Button("Delete slide", async (_, _) => await Run(DeleteSlide)));
         slides.SelectionChanged += (_, _) => SelectSlide();
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
     }
     private async Task LoadSlides()
     {
@@ -591,10 +626,10 @@ internal sealed class AdminForm : Form
         slides.Rows.Clear();
         foreach (var slide in rows)
         {
-            int index = slides.Rows.Add(slide["title"]?.ToString() ?? "", slide["sort_order"]?.ToString() ?? "", slide["active"]?.ToString() ?? "");
+            int index = slides.Rows.Add(slide["title"]?.ToString() ?? "", slide["sort_order"]?.ToString() ?? "", ((bool?)slide["active"] == true ? "Visible" : "Hidden"));
             slides.Rows[index].Tag = slide;
         }
-        slides.ClearSelection(); ClearSlide();
+        slides.ClearSelection(); ClearSlide(); directories[slides].RefreshRows();
     }
     private async Task LoadSlideSettings()
     {
@@ -672,21 +707,26 @@ internal sealed class AdminForm : Form
     {
         var tab = new TabPage("Orders");
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var search = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         search.Controls.Add(orderSearch); search.Controls.Add(Button("Search", async (_, _) => await Run(LoadOrders)));
         search.Controls.Add(Button("Clear", async (_, _) => { orderSearch.Clear(); await Run(LoadOrders); }));
         search.Controls.Add(Button("Refresh orders", async (_, _) => await Run(LoadOrders)));
-        left.Controls.Add(search, 0, 0); left.Controls.Add(orders, 0, 1);
+        var directory = new DirectoryPanel("Order Management", orders, search, o => o["status"]?.ToString());
+        directories[orders] = directory;
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Tag = "card", Padding = new Padding(12) };
+        actions.Controls.Add(new Label { Text = "ORDER DETAILS", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Padding = new Padding(0, 4, 12, 0) });
         orderStatus.Items.AddRange(["new", "processing", "shipped", "completed", "cancelled"]);
         actions.Controls.Add(orderStatus); actions.Controls.Add(Button("Update status", async (_, _) => await Run(UpdateStatus)));
+        actions.Controls.Add(Button("Copy reference", (_, _) =>
+        {
+            if (orders.SelectedRows.Count == 1 && orders.SelectedRows[0].Tag is JsonObject selected && selected["reference_id"] is JsonNode reference)
+                Clipboard.SetText(reference.ToString());
+        }));
         right.Controls.Add(actions, 0, 0); right.Controls.Add(orderDetail, 0, 1);
         orders.SelectionChanged += async (_, _) => await Run(ShowOrder);
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(right); tab.Controls.Add(split); return tab;
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(right); tab.Controls.Add(split); return tab;
     }
     private async Task LoadOrders()
     {
@@ -705,7 +745,7 @@ internal sealed class AdminForm : Form
             int index = orders.Rows.Add(order["created_at"]?.ToString() ?? "", order["reference_id"]?.ToString() ?? "", order["customer"]?["fullName"]?.ToString() ?? "", order["total"]?.ToString() ?? "", order["status"]?.ToString() ?? "");
             orders.Rows[index].Tag = order;
         }
-        orders.ClearSelection(); orderDetail.Clear(); orderStatus.SelectedIndex = -1;
+        orders.ClearSelection(); orderDetail.Clear(); orderStatus.SelectedIndex = -1; directories[orders].RefreshRows();
     }
     private async Task ShowOrder()
     {
@@ -717,10 +757,7 @@ internal sealed class AdminForm : Form
         orderDetail.Text = "Loading…";
         var items = await client!.GetAll("order_items", $"select=*&order_id=eq.{id}&order=product_name.asc,product_id.asc");
         if (orders.SelectedRows.Count != 1 || orders.SelectedRows[0].Tag is not JsonObject selected || selected["id"]?.ToString() != id.ToString()) return;
-        var options = new JsonSerializerOptions { WriteIndented = true };
-        orderDetail.Text = "Order reference: " + order["reference_id"] + Environment.NewLine + "Order ID: " + id + Environment.NewLine + "Customer and delivery:" + Environment.NewLine +
-            order["customer"]?.ToJsonString(options) + Environment.NewLine + Environment.NewLine + "Items:" + Environment.NewLine +
-            JsonSerializer.Serialize(items, options);
+        orderDetail.Text = OrderSummary.Format(order, items);
     }
     private async Task UpdateStatus()
     {
@@ -735,8 +772,6 @@ internal sealed class AdminForm : Form
     private TabPage PageContentTab()
     {
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         contentPage.Items.AddRange(["about", "contact"]); contentPage.SelectedIndex = 0;
         controls.Controls.Add(new Label { Text = "Page", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
@@ -744,8 +779,12 @@ internal sealed class AdminForm : Form
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadPageContent)));
         controls.Controls.Add(Button("New text", (_, _) => { if (!contentBusy) { contentRows.ClearSelection(); ClearPageContent(); } }));
         contentPage.SelectedIndexChanged += async (_, _) => { contentLoaded = false; if (client is not null) await Run(LoadPageContent); };
-        left.Controls.Add(controls, 0, 0); left.Controls.Add(contentRows, 0, 1);
+        var directory = new DirectoryPanel("Content Sections Directory", contentRows, controls, c => c["kind"]?.ToString());
+        directories[contentRows] = directory;
+        AddRowActions(contentRows, DeletePageContent);
         contentKind.Items.AddRange(["intro", "section", "faq"]); contentKind.SelectedIndex = 0;
+        contentEdit.Tag = "card";
+        contentEdit.Controls.Add(new Label { Text = "Edit Content Element", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold) });
         Field(contentEdit, "Type (intro, section or FAQ)", contentKind);
         Field(contentEdit, "Heading", contentTitle);
         Field(contentEdit, "Text", contentBody);
@@ -754,7 +793,7 @@ internal sealed class AdminForm : Form
         contentEdit.Controls.Add(Button("Save text", async (_, _) => await Run(SavePageContent)));
         contentEdit.Controls.Add(Button("Delete text", async (_, _) => await Run(DeletePageContent)));
         contentRows.SelectionChanged += (_, _) => SelectPageContent();
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(contentEdit); contentTab.Controls.Add(split);
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(contentEdit); contentTab.Controls.Add(split);
         ClearPageContent();
         return contentTab;
     }
@@ -776,7 +815,7 @@ internal sealed class AdminForm : Form
                 int index = contentRows.Rows.Add(item["title"]?.ToString() ?? "", item["kind"]?.ToString() ?? "", item["sort_order"]?.ToString() ?? "");
                 contentRows.Rows[index].Tag = item;
             }
-            contentRows.ClearSelection(); ClearPageContent(); contentLoaded = true;
+            contentRows.ClearSelection(); ClearPageContent(); contentLoaded = true; directories[contentRows].RefreshRows();
         }
         finally { contentBusy = false; contentPage.Enabled = contentRows.Enabled = contentEdit.Enabled = true; }
     }
@@ -816,13 +855,15 @@ internal sealed class AdminForm : Form
     private TabPage ContactMethodsTab()
     {
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadContactMethods)));
         controls.Controls.Add(Button("New contact method", (_, _) => { if (!methodsBusy) { methodRows.ClearSelection(); ClearContactMethod(); } }));
-        left.Controls.Add(controls, 0, 0); left.Controls.Add(methodRows, 0, 1);
+        var directory = new DirectoryPanel("Contact Methods", methodRows, controls, m => m["kind"]?.ToString());
+        directories[methodRows] = directory;
+        AddRowActions(methodRows, DeleteContactMethod);
         methodKind.Items.AddRange(["whatsapp", "instagram", "email", "other"]); methodKind.SelectedIndex = 0;
+        methodEdit.Tag = "card";
+        methodEdit.Controls.Add(new Label { Text = "Edit Contact Method", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold) });
         Field(methodEdit, "Icon type", methodKind); Field(methodEdit, "Heading (max 100)", methodTitle);
         Field(methodEdit, "Description (max 300)", methodDescription); Field(methodEdit, "Contact detail (max 150)", methodValue);
         Field(methodEdit, "Badge (optional, max 60)", methodBadge); Field(methodEdit, "Note (optional, max 200)", methodNote);
@@ -832,7 +873,7 @@ internal sealed class AdminForm : Form
         methodEdit.Controls.Add(Button("Save contact method", async (_, _) => await Run(SaveContactMethod)));
         methodEdit.Controls.Add(Button("Delete contact method", async (_, _) => await Run(DeleteContactMethod)));
         methodRows.SelectionChanged += (_, _) => SelectContactMethod();
-        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(methodEdit); methodsTab.Controls.Add(split);
+        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(methodEdit); methodsTab.Controls.Add(split);
         ClearContactMethod(); return methodsTab;
     }
     private void ClearContactMethod()
@@ -849,10 +890,10 @@ internal sealed class AdminForm : Form
             var rows = await ContactMethodService.Load(client!);
             foreach (var item in rows)
             {
-                int index = methodRows.Rows.Add(item["title"]?.ToString() ?? "", item["kind"]?.ToString() ?? "", item["sort_order"]?.ToString() ?? "", item["active"]?.ToString() ?? "");
+                int index = methodRows.Rows.Add(item["title"]?.ToString() ?? "", item["kind"]?.ToString() ?? "", item["sort_order"]?.ToString() ?? "", ((bool?)item["active"] == true ? "Visible" : "Hidden"));
                 methodRows.Rows[index].Tag = item;
             }
-            methodRows.ClearSelection(); ClearContactMethod(); methodsLoaded = true;
+            methodRows.ClearSelection(); ClearContactMethod(); methodsLoaded = true; directories[methodRows].RefreshRows();
         }
         finally { methodsBusy = false; methodRows.Enabled = methodEdit.Enabled = true; }
     }
@@ -892,9 +933,20 @@ internal sealed class AdminForm : Form
         controls.Controls.Add(file); controls.Controls.Add(Button("Save file", (_, _) => SaveFile()));
         controls.Controls.Add(Button("Open folder", (_, _) => { if (Directory.Exists(folder.Text)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder.Text) { UseShellExecute = true }); }));
         controls.Controls.Add(new Label { Text = "Changes are saved locally. Deploy the website to publish them.", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
-        file.Items.AddRange(SiteFiles); file.SelectedIndexChanged += (_, _) => OpenFile();
+        file.Items.AddRange(SiteFiles);
+        file.SelectedIndexChanged += (_, _) => { OpenFile(); SyncWebsiteTree(); };
+        websiteFiles.AfterSelect += (_, e) =>
+        {
+            if (!changingTree && e.Node?.Tag is string selected) { file.SelectedItem = selected; SyncWebsiteTree(); }
+        };
         editor.TextChanged += (_, _) => { if (!changingFile) editorDirty = true; };
-        layout.Controls.Add(controls, 0, 0); layout.Controls.Add(editor, 0, 1); tab.Controls.Add(layout); return tab;
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 260, FixedPanel = FixedPanel.Panel1 };
+        var treePanel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(12), Tag = "card" };
+        treePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); treePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        treePanel.Controls.Add(new Label { Text = "Files & Assets", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Padding = new Padding(0, 4, 0, 12) }, 0, 0);
+        treePanel.Controls.Add(websiteFiles, 0, 1);
+        split.Panel1.Controls.Add(treePanel); split.Panel2.Controls.Add(editor);
+        layout.Controls.Add(controls, 0, 0); layout.Controls.Add(split, 0, 1); tab.Controls.Add(layout); return tab;
     }
     private bool ConfirmDiscard() => MessageBox.Show(this, "Discard unsaved website file changes?", "Unsaved changes", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
     private void ChooseFolder()
@@ -905,7 +957,22 @@ internal sealed class AdminForm : Form
         if (!File.Exists(Path.Combine(dialog.SelectedPath, "index.html")) || !File.Exists(Path.Combine(dialog.SelectedPath, "catalog.js")))
         { MessageBox.Show(this, "Choose the folder containing index.html and catalog.js."); return; }
         folder.Text = dialog.SelectedPath; currentFile = null; editorDirty = false;
+        ReloadWebsiteTree();
         if (file.SelectedIndex == -1) file.SelectedIndex = 0; else OpenFile();
+    }
+    private void ReloadWebsiteTree()
+    {
+        changingTree = true;
+        websiteFiles.Nodes.Clear();
+        foreach (var name in SiteFiles.Where(name => File.Exists(Path.Combine(folder.Text, name))))
+            websiteFiles.Nodes.Add(new TreeNode(name) { Tag = name });
+        changingTree = false;
+    }
+    private void SyncWebsiteTree()
+    {
+        changingTree = true;
+        websiteFiles.SelectedNode = websiteFiles.Nodes.Cast<TreeNode>().FirstOrDefault(node => string.Equals(node.Tag as string, currentFile, StringComparison.Ordinal));
+        changingTree = false;
     }
     private void OpenFile()
     {
