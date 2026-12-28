@@ -59,7 +59,13 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 Before using this version, apply `supabase/migrations/20261227000008_admin_mfa.sql` after the earlier migrations. This requires an AAL2 session for store administrators who have a verified factor; older admin clients cannot manage store data after enrollment. Enable TOTP enrollment and verification in Supabase Auth settings. Deploy the recovery function with `supabase functions deploy admin-mfa-recovery --no-verify-jwt`; it verifies the administrator password and email OTP itself before using its server-only service key. Configure Supabase email delivery and the Magic Link email template to include `{{ .Token }}` so the user can enter the code in the app. Never put the service-role key in the app.
 
-After signing in, use **Settings → Enable Google Authenticator** and enter the displayed setup key in the authenticator app. Verify its six-digit code to finish. Future sign-ins require a fresh code. Until setup is complete, the app warns that the account has no authenticator.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2d4034cee8572c315239ea529d2382715d2804e68c183c463476776d34c1ca8c -->
+
+After signing in, use **Settings → Enable Google Authenticator**. Scan the QR code or select **Show setup key** and enter the key in the authenticator app. You can use **Save setup key** to save it to a text file: the file is unencrypted, and anyone who obtains the key can generate your codes. Store it securely. Verify the six-digit code to finish; the saved key is not active if setup is cancelled. Future sign-ins require a fresh code. Until setup is complete, the app warns that the account has no authenticator.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

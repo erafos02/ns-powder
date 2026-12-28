@@ -255,6 +255,54 @@ internal sealed class AdminForm : Form
         return dialog.ShowDialog(this) == DialogResult.OK ? input.Text.Trim() : null;
     }
 
+    private string? PromptAuthenticatorSetup(string secret, string? provisioningUri)
+    {
+        using var dialog = new Form { Text = "Set up Google Authenticator", Width = 560, Height = Math.Min(760, Screen.FromControl(this).WorkingArea.Height - 40), StartPosition = FormStartPosition.CenterParent };
+        var content = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(20) };
+        void AddText(string text) => content.Controls.Add(new Label { Text = text, AutoSize = true, MaximumSize = new Size(475, 0), Margin = new Padding(3, 5, 3, 7) });
+        AddText("Scan this QR code with Google Authenticator, or use the setup key below.");
+
+        Bitmap? image = null;
+        try
+        {
+            var png = AuthenticatorSetup.CreateQrCode(secret, provisioningUri);
+            if (png is not null)
+            {
+                using var stream = new MemoryStream(png);
+                using var source = Image.FromStream(stream);
+                image = new Bitmap(source);
+                content.Controls.Add(new PictureBox { Image = image, Width = 256, Height = 256, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Authenticator setup QR code" });
+            }
+        }
+        catch (Exception) { /* Manual setup remains available if the QR code cannot be displayed. */ }
+        if (image is null) AddText("QR code unavailable. Use the setup key instead.");
+        using var qrImage = image;
+
+        AddText("Setup key:");
+        var keyField = new TextBox { Text = secret, ReadOnly = true, Width = 450, UseSystemPasswordChar = true };
+        content.Controls.Add(keyField);
+        var reveal = new CheckBox { Text = "Show setup key", AutoSize = true };
+        reveal.CheckedChanged += (_, _) => keyField.UseSystemPasswordChar = !reveal.Checked;
+        content.Controls.Add(reveal);
+        var save = new Button { Text = "Save setup key", AutoSize = true };
+        save.Click += (_, _) =>
+        {
+            using var fileDialog = new SaveFileDialog { Title = "Save authenticator setup key", FileName = "nutrinsports-authenticator-key.txt", Filter = "Text files (*.txt)|*.txt", DefaultExt = "txt", AddExtension = true, OverwritePrompt = true };
+            if (fileDialog.ShowDialog(dialog) != DialogResult.OK) return;
+            try { File.WriteAllText(fileDialog.FileName, AuthenticatorSetup.ExportKey(secret), new UTF8Encoding(false)); }
+            catch (Exception) { MessageBox.Show(dialog, "Could not save the setup key. Choose another location and try again.", "Save failed", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        };
+        content.Controls.Add(save);
+        AddText("The QR code and saved key are private. Anyone with them can generate your codes. The file is unencrypted; keep it secure. Finish verification to activate this key.");
+        AddText("Enter the six-digit code shown in Google Authenticator:");
+        var code = new TextBox { Width = 250, MaxLength = 6 };
+        content.Controls.Add(code);
+        var verify = new Button { Text = "Verify", DialogResult = DialogResult.OK, AutoSize = true, Tag = "primary" };
+        content.Controls.Add(verify);
+        dialog.Controls.Add(content); dialog.AcceptButton = verify; AdminTheme.Apply(dialog);
+        return dialog.ShowDialog(this) == DialogResult.OK ? code.Text.Trim() : null;
+    }
+
     private TabPage SecurityTab()
     {
         var tab = new TabPage("Settings");
@@ -272,7 +320,7 @@ internal sealed class AdminForm : Form
         var factor = await client.EnrollTotp();
         while (true)
         {
-            var code = PromptCode("Set up Google Authenticator", "In Google Authenticator, choose Enter a setup key. Account: NutrinSports. Key: " + factor.Secret + "\n\nEnter the six-digit code shown by the app.");
+            var code = PromptAuthenticatorSetup(factor.Secret, factor.Uri);
             if (code is null)
             {
                 await client.DeleteFactor(factor.Id);

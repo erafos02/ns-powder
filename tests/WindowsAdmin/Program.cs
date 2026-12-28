@@ -6,6 +6,8 @@ using System.Reflection.PortableExecutable;
 using NutrinSports.Admin;
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
+const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
 var handler = new FakeHandler();
 using (var client = new StoreClient("https://example.supabase.co", "public-key", handler))
@@ -70,7 +72,14 @@ var enrollment = new FakeHandler();
 using (var admin = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, enrollment)))
 {
     var setup = await admin.EnrollTotp();
-    Check(setup.Secret == "setup-secret" && enrollment.EnrollmentRequested, "Authenticator setup must return the provider's setup key.");
+    Check(setup.Secret == TestSetupSecret && setup.Uri == TestSetupUri && enrollment.EnrollmentRequested, "Authenticator setup must return the provider's key and URI.");
+    var qr = AuthenticatorSetup.CreateQrCode(setup.Secret, setup.Uri);
+    Check(qr is not null && qr.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), "A matching setup URI must produce a PNG QR code.");
+    if (args.Length > 1) File.WriteAllBytes(args[1], qr!);
+    Check(AuthenticatorSetup.CreateQrCode(setup.Secret, "otpauth://totp/test?secret=DIFFERENT") is null, "A QR code with a different key must not be shown.");
+    Check(AuthenticatorSetup.CreateQrCode(setup.Secret, "otpauth://totp/test?secret=JBSWY3DPEHPK3PXP&secret=DIFFERENT") is null, "A QR code with ambiguous keys must not be shown.");
+    Check(AuthenticatorSetup.CreateQrCode(setup.Secret, null) is null, "Missing QR data must leave manual setup available.");
+    Check(AuthenticatorSetup.ExportKey(setup.Secret).Contains(setup.Secret), "Saved setup key must match the enrolled factor.");
     try { await admin.VerifyFactor(setup.Id, "123"); throw new Exception("Short authenticator code was accepted."); }
     catch (ArgumentException) { Check(!enrollment.MfaVerified, "Invalid codes must not reach the provider."); }
     await admin.VerifyFactor(setup.Id, "123456");
@@ -227,7 +236,7 @@ sealed class FakeHandler : HttpMessageHandler
             if (request.Headers.Authorization?.Scheme != "Bearer" || request.Headers.Authorization.Parameter is not ("renewed" or "mfa")) throw new Exception("Missing user bearer token.");
             AuthenticatedRequests++;
             if (path == "/auth/v1/user") content = VerifiedMfa ? "{\"factors\":[{\"id\":\"12345678-1234-4123-8123-123456789012\",\"status\":\"verified\",\"factor_type\":\"totp\"}]}" : "{\"factors\":[]}";
-            else if (path == "/auth/v1/factors" && request.Method == HttpMethod.Post) { EnrollmentRequested = true; content = "{\"id\":\"12345678-1234-4123-8123-123456789012\",\"totp\":{\"secret\":\"setup-secret\"}}"; }
+            else if (path == "/auth/v1/factors" && request.Method == HttpMethod.Post) { EnrollmentRequested = true; content = "{\"id\":\"12345678-1234-4123-8123-123456789012\",\"totp\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"uri\":\"otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports\"}}"; }
             else if (path.EndsWith("/challenge")) content = "{\"id\":\"challenge\"}";
             else if (path.EndsWith("/verify"))
             {
