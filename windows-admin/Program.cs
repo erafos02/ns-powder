@@ -18,7 +18,7 @@ internal static class Program
 internal sealed class AdminForm : Form
 {
     private StoreClient? client;
-    private readonly TextBox url = new() { Width = 430, PlaceholderText = "https://your-project.supabase.co" };
+    private readonly TextBox url = new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = "https://your-project.supabase.co" };
     private readonly TextBox key = new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = "Public anon key (eyJ...)" };
     private readonly TextBox email = new() { Width = 280, PlaceholderText = "admin@nutrinsports.com" };
     private readonly TextBox password = new() { Width = 280, UseSystemPasswordChar = true, PlaceholderText = "Password" };
@@ -94,7 +94,7 @@ internal sealed class AdminForm : Form
             ?? throw new InvalidOperationException("The administration background is missing from the application."))
         using (var source = Image.FromStream(stream)) loginHero = new Bitmap(source);
 
-        var hero = new AuthHero(loginHero, brandLogo) { AccessibleName = "Control the fuel. Store administration. Analytics is unavailable. Order and system status are not checked before sign-in.", AccessibleRole = AccessibleRole.Graphic };
+        var hero = new AuthHero(loginHero, brandLogo) { AccessibleName = "Control the fuel. Administration for inventory, orders and store management.", AccessibleRole = AccessibleRole.Graphic };
         var card = new AuthCard();
         var compactLogo = Logo(180, 82); compactLogo.Visible = false; card.Controls.Add(compactLogo);
         card.Controls.Add(new AuthGatewayTag { Margin = new Padding(3, 2, 3, 8) });
@@ -102,18 +102,21 @@ internal sealed class AdminForm : Form
         card.Controls.Add(new Label { Text = "━━ •", AutoSize = true, Tag = "accent", Margin = new Padding(3, 0, 3, 4) });
         card.Controls.Add(new Label { Text = "Enter your credentials to access the NutrinSports management dashboard.", Width = 360, Height = 42, Tag = "muted", Margin = new Padding(3, 0, 3, 7) });
         LoginField(card, "Supabase URL", url);
-        LoginField(card, "Anon Key", key, true);
+        LoginField(card, "Anon Key", key);
         LoginField(card, "Email Address", email);
-        LoginField(card, "Password", password, true);
+        LoginField(card, "Password", password);
         card.Controls.Add(encryptSignIn);
-        card.Controls.Add(new AuthMfaStatus());
         login.Text = "SIGN IN TO DASHBOARD  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
         login.Margin = new Padding(3, 10, 3, 5);
         recoverMfa.Text = "✉  Lost authenticator? Recover by email"; recoverMfa.AccessibleName = "Lost authenticator? Recover by email";
         forgetSignIn.Text = "♢  Forget saved sign-in"; forgetSignIn.AccessibleName = "Forget saved sign-in";
-        foreach (var link in new[] { recoverMfa, forgetSignIn }) { link.Tag = "link"; link.Width = 360; link.Height = 30; link.AutoSize = false; link.TextAlign = ContentAlignment.MiddleLeft; }
+        foreach (var link in new[] { recoverMfa, forgetSignIn })
+        {
+            link.Tag = "link"; link.AutoSize = true; link.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            link.MinimumSize = new Size(360, 38); link.TextAlign = ContentAlignment.MiddleLeft;
+            link.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        }
         card.Controls.Add(login); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
-        card.Controls.Add(new Label { Text = "🔒  AES-256 Encrypted Session · Secured via Supabase Auth (cipher unverified)", Width = 360, Height = 38, Tag = "muted", Margin = new Padding(3, 6, 3, 0) });
         loginScreen.Controls.Add(hero); loginScreen.Controls.Add(card); card.BringToFront();
         void CenterCard()
         {
@@ -140,6 +143,7 @@ internal sealed class AdminForm : Form
         workspace.Controls.Add(bar, 0, 0); workspace.Controls.Add(tabs, 0, 1);
         Controls.Add(workspace); Controls.Add(loginScreen);
         AdminTheme.Apply(this);
+        recoverMfa.ForeColor = Color.White; forgetSignIn.ForeColor = Color.White;
         CenterCard();
         AcceptButton = login;
         login.Click += async (_, _) => await SignIn();
@@ -153,22 +157,24 @@ internal sealed class AdminForm : Form
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
-    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input, bool canReveal = false)
+    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input)
     {
         panel.Controls.Add(new Label { Text = title, Width = 360, Height = 21, Margin = new Padding(3, 2, 3, 0) });
         var row = new AuthInputRow();
         string kind = title switch { "Supabase URL" => "database", "Anon Key" => "key", "Email Address" => "mail", _ => "lock" };
         row.Controls.Add(new AuthInputIcon(kind) { Width = 26, Height = 28, Margin = Padding.Empty, Tag = "input" });
+        bool canReveal = SignInFieldPolicy.CanReveal(title);
+        input.UseSystemPasswordChar = SignInFieldPolicy.MaskInitially(title);
         input.Width = canReveal ? 260 : kind == "database" ? 300 : 326;
         input.Tag = "flat-input"; input.Margin = new Padding(0, 3, 0, 0); input.AccessibleName = title; row.Controls.Add(input);
         if (canReveal)
         {
-            var reveal = new Button { Text = kind == "key" ? "◉" : "◉ Show", Width = 66, Height = 28, Margin = Padding.Empty, Tag = "field-action", AccessibleName = $"Show {title}" };
+            var reveal = new Button { Text = "◉ Show", Width = 66, Height = 28, Margin = Padding.Empty, Tag = "field-action", AccessibleName = $"Show {title}" };
             reveal.Click += (_, _) =>
             {
                 input.UseSystemPasswordChar = !input.UseSystemPasswordChar;
                 string action = input.UseSystemPasswordChar ? "Show" : "Hide";
-                reveal.Text = kind == "key" ? "◉" : $"◉ {action}"; reveal.AccessibleName = $"{action} {title}";
+                reveal.Text = $"◉ {action}"; reveal.AccessibleName = $"{action} {title}";
             };
             row.Controls.Add(reveal);
         }
