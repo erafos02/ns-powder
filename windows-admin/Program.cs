@@ -19,10 +19,14 @@ internal sealed class AdminForm : Form
 {
     private StoreClient? client;
     private readonly TextBox url = new() { Width = 430, PlaceholderText = "https://your-project.supabase.co" };
-    private readonly TextBox key = new() { Width = 430, PlaceholderText = "Public anon key" };
+    private readonly TextBox key = new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = "Public anon key" };
     private readonly TextBox email = new() { Width = 280, PlaceholderText = "Admin email" };
     private readonly TextBox password = new() { Width = 280, UseSystemPasswordChar = true, PlaceholderText = "Password" };
-    private readonly Button login = new() { Text = "Sign in", AutoSize = true };
+    private readonly Button login = new() { Text = "Sign in", AutoSize = true, Enabled = false };
+    private readonly CheckBox encryptSignIn = new() { Text = "Encrypt and save sign-in on this Windows account", AutoSize = true, MaximumSize = new Size(360, 0) };
+    private readonly Button forgetSignIn = new() { Text = "Forget saved sign-in", AutoSize = true };
+    private readonly CredentialStore credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "sign-in.dat"), new WindowsCredentialProtector());
+    private byte[]? protectedSignIn;
     private readonly Label notice = new() { AutoSize = true, MaximumSize = new Size(500, 0), Tag = "muted" };
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
     private readonly Panel loginScreen = new() { Dock = DockStyle.Fill, AutoScroll = true };
@@ -93,9 +97,10 @@ internal sealed class AdminForm : Form
         LoginField(card, "Anon key", key);
         LoginField(card, "Email address", email);
         LoginField(card, "Password", password);
+        card.Controls.Add(encryptSignIn);
         login.Text = "SIGN IN  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
         login.Margin = new Padding(3, 12, 3, 5);
-        card.Controls.Add(login); card.Controls.Add(loginNotice);
+        card.Controls.Add(login); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
         loginScreen.Controls.Add(card);
         void CenterCard() => card.Location = new Point(Math.Max(24, (loginScreen.ClientSize.Width - card.Width) / 2), Math.Max(24, (loginScreen.ClientSize.Height - card.Height) / 2));
         loginScreen.Resize += (_, _) => CenterCard();
@@ -119,6 +124,10 @@ internal sealed class AdminForm : Form
         CenterCard();
         AcceptButton = login;
         login.Click += async (_, _) => await SignIn();
+        foreach (var input in new[] { url, key, email, password }) input.TextChanged += (_, _) => ProtectSignIn();
+        encryptSignIn.CheckedChanged += (_, _) => login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+        url.Click += (_, _) => RestoreSignIn();
+        forgetSignIn.Click += (_, _) => ForgetSignIn();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
         FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); };
     }
@@ -151,11 +160,25 @@ internal sealed class AdminForm : Form
     }
     private async Task SignIn()
     {
+        if (!encryptSignIn.Checked || protectedSignIn is null)
+        {
+            loginNotice.Text = "Select encrypted local sign-in before signing in.";
+            return;
+        }
         login.Enabled = false;
+        encryptSignIn.Enabled = forgetSignIn.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
         loginNotice.Text = "Signing in…";
         try
         {
-            var next = await AdminLogin.Authenticate(url.Text, key.Text, email.Text, password.Text);
+            var snapshot = protectedSignIn;
+            var details = credentialStore.Unprotect(snapshot);
+            var next = await AdminLogin.Authenticate(details.Url, details.Key, details.Email, details.Password, encryptSignIn.Checked);
+            try { credentialStore.Save(snapshot); }
+            catch
+            {
+                next.Dispose();
+                throw new InvalidOperationException("Could not save the encrypted sign-in on this Windows account. Check local storage and try again.");
+            }
             client?.Dispose(); client = next; password.Clear(); contentLoaded = false; methodsLoaded = false;
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
@@ -168,7 +191,50 @@ internal sealed class AdminForm : Form
         {
             loginNotice.Text = ex.Message;
         }
-        finally { login.Enabled = true; }
+        finally
+        {
+            encryptSignIn.Enabled = forgetSignIn.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
+            login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+        }
+    }
+
+    private void ProtectSignIn()
+    {
+        try
+        {
+            protectedSignIn = credentialStore.Protect(new SignInDetails(url.Text, key.Text, email.Text, password.Text));
+            loginNotice.Text = "";
+        }
+        catch
+        {
+            protectedSignIn = null;
+            loginNotice.Text = "Windows could not encrypt the sign-in details. Sign in to Windows and try again.";
+        }
+        login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+    }
+
+    private void RestoreSignIn()
+    {
+        if (url.TextLength != 0 || key.TextLength != 0 || email.TextLength != 0 || password.TextLength != 0) return;
+        try
+        {
+            var details = credentialStore.Load();
+            if (details is null) return;
+            url.Text = details.Url; key.Text = details.Key; email.Text = details.Email; password.Text = details.Password;
+        }
+        catch { loginNotice.Text = "Could not open saved sign-in for this Windows account. Enter the details again."; }
+    }
+
+    private void ForgetSignIn()
+    {
+        try
+        {
+            credentialStore.Delete();
+            url.Clear(); key.Clear(); email.Clear(); password.Clear();
+            encryptSignIn.Checked = false;
+            loginNotice.Text = "Saved sign-in removed.";
+        }
+        catch { loginNotice.Text = "Could not remove the saved sign-in. Check local storage and try again."; }
     }
 
     private TabPage ProductsTab()

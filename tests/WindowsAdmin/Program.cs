@@ -38,17 +38,17 @@ using (var client = new StoreClient("https://example.supabase.co", "public-key",
 var factoryCalled = false;
 try
 {
-    await AdminLogin.Authenticate("", "public-key", "admin@example.com", "password", (u, k) => { factoryCalled = true; return new StoreClient(u, k); });
+    await AdminLogin.Authenticate("", "public-key", "admin@example.com", "password", true, (u, k) => { factoryCalled = true; return new StoreClient(u, k); });
     throw new Exception("Missing sign-in details were accepted.");
 }
 catch (ArgumentException) { Check(!factoryCalled, "Incomplete details should not start a session."); }
 var loginHandler = new FakeHandler();
-using (var signedIn = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", (u, k) => new StoreClient(u, k, loginHandler)))
+using (var signedIn = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, loginHandler)))
     Check(loginHandler.AuthenticatedRequests == 1, "Administrator check must complete before returning a session.");
 var rejectedHandler = new FakeHandler { Admin = false };
 try
 {
-    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "user@example.com", "password", (u, k) => new StoreClient(u, k, rejectedHandler));
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "user@example.com", "password", true, (u, k) => new StoreClient(u, k, rejectedHandler));
     throw new Exception("Non-administrator entered the workspace.");
 }
 catch (InvalidOperationException ex) when (ex.Message.Contains("not a store administrator"))
@@ -56,11 +56,40 @@ catch (InvalidOperationException ex) when (ex.Message.Contains("not a store admi
 var badPassword = new FakeHandler { RejectLogin = true };
 try
 {
-    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "wrong", (u, k) => new StoreClient(u, k, badPassword));
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "wrong", true, (u, k) => new StoreClient(u, k, badPassword));
     throw new Exception("Invalid credentials entered the workspace.");
 }
 catch (InvalidOperationException ex) when (ex.Message.Contains("Request failed"))
 { Check(badPassword.Disposed, "Failed sign-ins must dispose their client."); }
+factoryCalled = false;
+try
+{
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", false, (u, k) => { factoryCalled = true; return new StoreClient(u, k); });
+    throw new Exception("Sign-in without encryption consent was accepted.");
+}
+catch (ArgumentException) { Check(!factoryCalled, "Unchecked encryption must not start a session."); }
+var temporaryDirectory = Path.Combine(Path.GetTempPath(), "nutrin-credentials-test-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var path = Path.Combine(temporaryDirectory, "sign-in.dat");
+    var protector = new FakeProtector();
+    var store = new CredentialStore(path, protector);
+    var details = new SignInDetails("https://example.supabase.co", "public-key", "admin@example.com", "secret-password");
+    Check(store.Load() is null, "A missing sign-in should not be restored.");
+    var sealedData = store.Protect(details);
+    Check(protector.LastPlaintext!.All(b => b == 0), "Temporary plaintext bytes must be cleared after protection.");
+    Check(!File.Exists(path), "Protecting edits must not write credentials before sign-in.");
+    store.Save(sealedData);
+    Check(!File.ReadAllText(path).Contains("secret-password"), "Only protected bytes may be written.");
+    Check(store.Load() == details, "Saved sign-in details must round-trip.");
+    Check(protector.LastPlaintext!.All(b => b == 0), "Temporary plaintext bytes must be cleared after restoration.");
+    var replacement = details with { Password = "updated-password" };
+    store.Save(store.Protect(replacement));
+    Check(store.Load() == replacement, "Successful sign-in must replace the previous details.");
+    store.Delete();
+    Check(store.Load() is null, "Forgotten sign-in must not be restored.");
+}
+finally { if (Directory.Exists(temporaryDirectory)) Directory.Delete(temporaryDirectory, true); }
 if (args.Length > 0)
 {
     using var assembly = File.OpenRead(args[0]);
@@ -122,6 +151,22 @@ using (var admin = new StoreClient("https://example.supabase.co", "public-key", 
 try { using var client = new StoreClient("http://example.com", "public-key"); throw new Exception("HTTP URL was accepted."); }
 catch (ArgumentException) { }
 Console.WriteLine("Windows admin client checks passed.");
+
+// A test double; real credential protection is provided by Windows DPAPI.
+sealed class FakeProtector : ICredentialProtector
+{
+    public byte[]? LastPlaintext;
+    public byte[] Protect(byte[] plaintext)
+    {
+        LastPlaintext = plaintext;
+        return Encoding.ASCII.GetBytes(Convert.ToBase64String(plaintext));
+    }
+    public byte[] Unprotect(byte[] ciphertext)
+    {
+        LastPlaintext = Convert.FromBase64String(Encoding.ASCII.GetString(ciphertext));
+        return LastPlaintext;
+    }
+}
 
 sealed class FakeHandler : HttpMessageHandler
 {
