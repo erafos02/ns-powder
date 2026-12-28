@@ -6,8 +6,8 @@ internal sealed class RecoveryDialog : Form
     private readonly Func<Task> resendCode;
     private readonly RecoveryCodeInput code = new();
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(350, 0), Tag = "muted" };
-    private readonly Button verify = new() { Text = "VERIFY CODE  →", Width = 350, Height = 46, Tag = "primary" };
-    private readonly Button resend = new() { Text = "Didn't receive the code? Resend email", Width = 350, Height = 34, Tag = "link" };
+    private readonly Button verify = new RecoveryPrimaryButton { Text = "VERIFY CODE  →", Width = 350, Height = 42 };
+    private readonly LinkLabel resend = new() { Text = "Didn't receive the code? Resend email", Width = 350, Height = 27, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, Tag = "muted", LinkColor = AuthVisuals.Yellow, ActiveLinkColor = AuthVisuals.Yellow, VisitedLinkColor = AuthVisuals.Yellow, LinkBehavior = LinkBehavior.HoverUnderline, LinkArea = new LinkArea(25, 12) };
     private readonly Button back = new() { Text = "←  Back to admin sign-in", Width = 350, Height = 34, Tag = "link", DialogResult = DialogResult.Cancel };
     private bool busy;
 
@@ -16,29 +16,30 @@ internal sealed class RecoveryDialog : Form
         this.verifyCode = verifyCode; this.resendCode = resendCode;
         Text = "Recover Authenticator — NutrinSports Administration";
         StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
-        Size = new Size(Math.Min(1060, Screen.PrimaryScreen?.WorkingArea.Width ?? 1060), Math.Min(660, Screen.PrimaryScreen?.WorkingArea.Height ?? 660));
+        Size = new Size(Math.Min(1060, Screen.PrimaryScreen?.WorkingArea.Width ?? 1060), Math.Min(640, Screen.PrimaryScreen?.WorkingArea.Height ?? 640));
         MinimumSize = new Size(500, 450); Font = new Font("Segoe UI", 10F);
-        var background = new AuthBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
+        var background = new RecoveryBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
         var card = new AuthCard();
-        var iconArea = new Panel { Width = 350, Height = 95, Tag = "card" };
-        var shield = new AuthShield { Width = 86, Height = 86, Left = 132, Top = 2 };
-        iconArea.Controls.Add(shield); card.Controls.Add(iconArea);
-        var badge = AuthVisuals.Label("SECURITY RECOVERY GATEWAY", 350, 9F, AuthVisuals.Yellow, true, ContentAlignment.MiddleCenter); badge.Height = 25; card.Controls.Add(badge);
-        var heading = AuthVisuals.Label("RECOVER AUTHENTICATOR", 350, 22F, Color.White, false, ContentAlignment.MiddleCenter); heading.Font = new Font("Impact", 22F); heading.Height = 52; card.Controls.Add(heading);
-        var info = AuthVisuals.Label("Enter the one-time code sent to your administrator email address.", 350, 11F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); info.Height = 54; card.Controls.Add(info);
-        var destination = AuthVisuals.Label($"Code sent to {RecoveryCodeLogic.MaskEmail(email)}", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); destination.Height = 28; card.Controls.Add(destination);
-        code.Margin = new Padding(3, 12, 3, 8); card.Controls.Add(code);
-        var hint = AuthVisuals.Label("Enter the verification code", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); hint.Height = 24; card.Controls.Add(hint);
-        verify.Margin = new Padding(3, 8, 3, 6); card.Controls.Add(verify);
+        var iconArea = new Panel { Width = 350, Height = 80, Tag = "card" };
+        iconArea.Controls.Add(new RecoveryIcon { Left = 132 }); card.Controls.Add(iconArea);
+        var badgeArea = new Panel { Width = 350, Height = 27, Tag = "card" };
+        badgeArea.Controls.Add(new RecoveryBadge { Left = 77 }); card.Controls.Add(badgeArea);
+        var heading = AuthVisuals.Label("RECOVER AUTHENTICATOR", 350, 22F, Color.White, false, ContentAlignment.MiddleCenter); heading.Font = new Font("Impact", 22F); heading.Height = 43; card.Controls.Add(heading);
+        var info = AuthVisuals.Label("Enter the one-time code sent to your administrator email address.", 350, 11F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); info.Height = 50; card.Controls.Add(info);
+        var destination = AuthVisuals.Label($"We sent a verification code to {RecoveryCodeLogic.MaskEmail(email)}", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); destination.Height = 30; card.Controls.Add(destination);
+        code.Margin = new Padding(3, 8, 3, 4); card.Controls.Add(code);
+        var hint = AuthVisuals.Label("Enter the verification code", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); hint.Height = 20; card.Controls.Add(hint);
+        verify.Margin = new Padding(3, 6, 3, 4); card.Controls.Add(verify);
         card.Controls.Add(resend); card.Controls.Add(back); card.Controls.Add(status);
-        var footer = AuthVisuals.Label("NutrinSports Security", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); footer.Height = 30; card.Controls.Add(footer);
+        var divider = new Panel { Width = 350, Height = 1, BackColor = AuthVisuals.Border, Tag = "recovery-divider", Margin = new Padding(3, 7, 3, 7) }; card.Controls.Add(divider);
+        var footer = AuthVisuals.Label("🔒  Secure authentication · NutrinSports Support", 350, 9F, AuthVisuals.Muted, false, ContentAlignment.MiddleCenter); footer.Height = 25; card.Controls.Add(footer);
         background.Controls.Add(card); Controls.Add(background);
         void PlaceCard() => card.Location = new Point(Math.Max(16, (background.ClientSize.Width - card.Width) / 2), Math.Max(16, (background.ClientSize.Height - card.Height) / 2));
         background.Resize += (_, _) => PlaceCard(); card.SizeChanged += (_, _) => PlaceCard();
         verify.Click += async (_, _) => await Verify();
-        resend.Click += async (_, _) => await Resend();
+        resend.LinkClicked += async (_, _) => await Resend();
         FormClosing += (_, e) => { if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
-        AcceptButton = verify; CancelButton = back; AdminTheme.Apply(this); PlaceCard();
+        AcceptButton = verify; CancelButton = back; AdminTheme.Apply(this); back.ForeColor = AuthVisuals.Yellow; divider.BackColor = AuthVisuals.Border; PlaceCard();
         Shown += (_, _) => code.FocusFirst();
     }
 

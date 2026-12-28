@@ -12,7 +12,7 @@ internal static class AdminTheme
 
     public static void Apply(Control control)
     {
-        control.BackColor = Equals(control.Tag, "card") ? Surface : Background;
+        control.BackColor = Equals(control.Tag, "card") ? Surface : Equals(control.Tag, "input") ? Input : Background;
         control.ForeColor = Equals(control.Tag, "muted") ? Muted : Equals(control.Tag, "accent") ? Yellow : Foreground;
         switch (control)
         {
@@ -50,20 +50,21 @@ internal static class AdminTheme
                 break;
             case Button button:
                 bool link = Equals(button.Tag, "link");
+                bool fieldAction = Equals(button.Tag, "field-action");
                 bool primary = Equals(button.Tag, "primary") || button.Text.StartsWith("Save", StringComparison.OrdinalIgnoreCase) || button.Text.StartsWith("Update", StringComparison.OrdinalIgnoreCase);
                 button.UseVisualStyleBackColor = false;
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderColor = primary ? Yellow : Border;
-                if (link) button.FlatAppearance.BorderSize = 0;
+                if (link || fieldAction) button.FlatAppearance.BorderSize = 0;
                 button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 221, 82) : Color.FromArgb(53, 53, 60);
                 button.BackColor = primary ? Yellow : link ? Surface : Input;
-                button.ForeColor = primary ? Background : link ? Muted : Foreground;
-                button.Padding = new Padding(8, 4, 8, 4);
+                button.ForeColor = primary ? Background : link || fieldAction ? Muted : Foreground;
+                button.Padding = fieldAction ? Padding.Empty : new Padding(8, 4, 8, 4);
                 break;
             case TextBoxBase text:
                 text.BackColor = Input;
                 text.ForeColor = Foreground;
-                text.BorderStyle = BorderStyle.FixedSingle;
+                text.BorderStyle = Equals(text.Tag, "flat-input") ? BorderStyle.None : BorderStyle.FixedSingle;
                 break;
             case ComboBox combo:
                 combo.BackColor = Input;

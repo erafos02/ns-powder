@@ -19,8 +19,8 @@ internal sealed class AdminForm : Form
 {
     private StoreClient? client;
     private readonly TextBox url = new() { Width = 430, PlaceholderText = "https://your-project.supabase.co" };
-    private readonly TextBox key = new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = "Public anon key" };
-    private readonly TextBox email = new() { Width = 280, PlaceholderText = "Admin email" };
+    private readonly TextBox key = new() { Width = 430, UseSystemPasswordChar = true, PlaceholderText = "Public anon key (eyJ...)" };
+    private readonly TextBox email = new() { Width = 280, PlaceholderText = "admin@nutrinsports.com" };
     private readonly TextBox password = new() { Width = 280, UseSystemPasswordChar = true, PlaceholderText = "Password" };
     private readonly Button login = new() { Text = "Sign in", AutoSize = true, Enabled = false };
     private readonly CheckBox encryptSignIn = new() { Text = "Encrypt and save sign-in on this Windows account", AutoSize = true, MaximumSize = new Size(360, 0) };
@@ -32,7 +32,7 @@ internal sealed class AdminForm : Form
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
     private readonly Panel loginScreen = new AuthBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
-    private Image? brandLogo, trainingPhoto;
+    private Image? brandLogo, loginHero;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
     private readonly DataGridView products = Grid("Name", "Price", "Active");
     private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
@@ -90,27 +90,30 @@ internal sealed class AdminForm : Form
         using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Logo.png")
             ?? throw new InvalidOperationException("The NutrinSports logo is missing from the application."))
         using (var source = Image.FromStream(stream)) brandLogo = new Bitmap(source);
-        using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Training.jpg")
+        using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.SignInHero.png")
             ?? throw new InvalidOperationException("The administration background is missing from the application."))
-        using (var source = Image.FromStream(stream)) trainingPhoto = new Bitmap(source);
+        using (var source = Image.FromStream(stream)) loginHero = new Bitmap(source);
 
-        var hero = new AuthHero(trainingPhoto, brandLogo);
+        var hero = new AuthHero(loginHero, brandLogo) { AccessibleName = "Control the fuel. Store administration. Analytics is unavailable. Order and system status are not checked before sign-in.", AccessibleRole = AccessibleRole.Graphic };
         var card = new AuthCard();
         var compactLogo = Logo(180, 82); compactLogo.Visible = false; card.Controls.Add(compactLogo);
-        card.Controls.Add(new Label { Text = "SECURE ADMINISTRATION GATEWAY", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 9F, FontStyle.Bold), Margin = new Padding(3, 2, 3, 8) });
+        card.Controls.Add(new AuthGatewayTag { Margin = new Padding(3, 2, 3, 8) });
         card.Controls.Add(new Label { Text = "ADMIN SIGN IN", AutoSize = true, Font = new Font("Impact", 26F), Margin = new Padding(3, 0, 3, 2) });
-        card.Controls.Add(new Label { Text = "━━", AutoSize = true, Tag = "accent", Margin = new Padding(3, 0, 3, 4) });
+        card.Controls.Add(new Label { Text = "━━ •", AutoSize = true, Tag = "accent", Margin = new Padding(3, 0, 3, 4) });
         card.Controls.Add(new Label { Text = "Enter your credentials to access the NutrinSports management dashboard.", Width = 360, Height = 42, Tag = "muted", Margin = new Padding(3, 0, 3, 7) });
         LoginField(card, "Supabase URL", url);
-        LoginField(card, "Anon key", key, true);
-        LoginField(card, "Email address", email);
+        LoginField(card, "Anon Key", key, true);
+        LoginField(card, "Email Address", email);
         LoginField(card, "Password", password, true);
         card.Controls.Add(encryptSignIn);
+        card.Controls.Add(new AuthMfaStatus());
         login.Text = "SIGN IN TO DASHBOARD  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
         login.Margin = new Padding(3, 10, 3, 5);
+        recoverMfa.Text = "✉  Lost authenticator? Recover by email"; recoverMfa.AccessibleName = "Lost authenticator? Recover by email";
+        forgetSignIn.Text = "♢  Forget saved sign-in"; forgetSignIn.AccessibleName = "Forget saved sign-in";
         foreach (var link in new[] { recoverMfa, forgetSignIn }) { link.Tag = "link"; link.Width = 360; link.Height = 30; link.AutoSize = false; link.TextAlign = ContentAlignment.MiddleLeft; }
         card.Controls.Add(login); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
-        card.Controls.Add(new Label { Text = "Protected on this Windows account", AutoSize = true, Tag = "muted", Margin = new Padding(3, 6, 3, 0) });
+        card.Controls.Add(new Label { Text = "🔒  AES-256 Encrypted Session · Secured via Supabase Auth (cipher unverified)", Width = 360, Height = 38, Tag = "muted", Margin = new Padding(3, 6, 3, 0) });
         loginScreen.Controls.Add(hero); loginScreen.Controls.Add(card); card.BringToFront();
         void CenterCard()
         {
@@ -146,19 +149,36 @@ internal sealed class AdminForm : Form
         forgetSignIn.Click += (_, _) => ForgetSignIn();
         recoverMfa.Click += async (_, _) => await RecoverAuthenticator();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
-        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); trainingPhoto?.Dispose(); };
+        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); loginHero?.Dispose(); };
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
     private static void LoginField(FlowLayoutPanel panel, string title, TextBox input, bool canReveal = false)
     {
         panel.Controls.Add(new Label { Text = title, Width = 360, Height = 21, Margin = new Padding(3, 2, 3, 0) });
-        if (!canReveal) { input.Width = 360; input.Margin = new Padding(3, 0, 3, 8); panel.Controls.Add(input); return; }
-        var row = new FlowLayoutPanel { Width = 360, Height = 35, WrapContents = false, Margin = new Padding(3, 0, 3, 5) };
-        input.Width = 285; input.Margin = new Padding(0, 0, 4, 0);
-        var reveal = new Button { Text = "Show", Width = 68, Height = 28, Margin = Padding.Empty, AccessibleName = $"Show {title}" };
-        reveal.Click += (_, _) => { input.UseSystemPasswordChar = !input.UseSystemPasswordChar; reveal.Text = input.UseSystemPasswordChar ? "Show" : "Hide"; reveal.AccessibleName = $"{reveal.Text} {title}"; };
-        row.Controls.Add(input); row.Controls.Add(reveal); panel.Controls.Add(row);
+        var row = new AuthInputRow();
+        string kind = title switch { "Supabase URL" => "database", "Anon Key" => "key", "Email Address" => "mail", _ => "lock" };
+        row.Controls.Add(new AuthInputIcon(kind) { Width = 26, Height = 28, Margin = Padding.Empty, Tag = "input" });
+        input.Width = canReveal ? 260 : kind == "database" ? 300 : 326;
+        input.Tag = "flat-input"; input.Margin = new Padding(0, 3, 0, 0); input.AccessibleName = title; row.Controls.Add(input);
+        if (canReveal)
+        {
+            var reveal = new Button { Text = kind == "key" ? "◉" : "◉ Show", Width = 66, Height = 28, Margin = Padding.Empty, Tag = "field-action", AccessibleName = $"Show {title}" };
+            reveal.Click += (_, _) =>
+            {
+                input.UseSystemPasswordChar = !input.UseSystemPasswordChar;
+                string action = input.UseSystemPasswordChar ? "Show" : "Hide";
+                reveal.Text = kind == "key" ? "◉" : $"◉ {action}"; reveal.AccessibleName = $"{action} {title}";
+            };
+            row.Controls.Add(reveal);
+        }
+        else if (kind == "database")
+        {
+            var info = new Button { Text = "ⓘ", Width = 28, Height = 28, Margin = Padding.Empty, Tag = "field-action", AccessibleName = "Supabase URL help" };
+            info.Click += (_, _) => MessageBox.Show(panel.FindForm(), "Enter your HTTPS Supabase project URL.", "Supabase URL", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            row.Controls.Add(info);
+        }
+        panel.Controls.Add(row);
     }
 
     private static DataGridView Grid(params string[] columns)

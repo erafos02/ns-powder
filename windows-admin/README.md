@@ -27,7 +27,13 @@ The Windows app manages Supabase products and orders and edits the website sourc
 
 <!-- coderabbit-ai-generated-section:v1:4e2887824e4b4ca8859f4aefc16d49d6d81ad1b8bf5930afe65937ebbd009194 -->
 
-4. Start the app and enter the project URL, **public anon key**, administrator email and password. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9ae305e8250aa872828c169e8cff195f2840d7449e4f7055e595864a276043d3 -->
+
+4. Start the app and enter the project URL, **public anon key**, administrator email and password. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration. The sign-in screen does not verify 2FA, order status, system availability, or the session cipher before authentication; its indicators show these as unknown. The app does not currently include analytics.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -75,7 +81,13 @@ After signing in, use **Settings → Enable Google Authenticator**. Scan the QR 
 
 <!-- coderabbit-ai-generated-section:v1:18c6a26d0e3bc03e8e507fbfe58efbdd9d2877968d1664627bd59d7940805d1d -->
 
-If the authenticator is lost, enter the URL, public anon key, administrator email and password, select encrypted local sign-in, and choose **Lost authenticator? Recover by email**. Enter or paste the email code in the recovery window; use **Resend email** to request another code or **Back to admin sign-in** to cancel. A valid email code removes that account's TOTP factors and revokes existing sessions. Previously issued access tokens can remain valid until they expire. Sign in again and enroll a new authenticator. Recovery is limited to five requests per 15 minutes per account. Email recovery means access to both the password and email can disable the second factor.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:256d48a97f9b5dcdbd0e12a8e3b2ff251cb5fd9a023d2bdbe702853f6a4caeb5 -->
+
+If the authenticator is lost, enter the URL, public anon key, administrator email and password, select encrypted local sign-in, and choose **Lost authenticator? Recover by email**. Eight code boxes appear initially. Enter or paste the email code; six- through ten-digit codes are supported, and extra boxes appear when needed. Use **Resend email** to request another code or **Back to admin sign-in** to cancel. A valid email code removes that account's TOTP factors and revokes existing sessions. Previously issued access tokens can remain valid until they expire. Sign in again and enroll a new authenticator. Recovery is limited to five requests per 15 minutes per account. Email recovery means access to both the password and email can disable the second factor.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
