@@ -33,6 +33,12 @@ internal sealed class AdminForm : Form
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
     private readonly Panel loginScreen = new AuthBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
+    private readonly FlowLayoutPanel windowControls = new() { Dock = DockStyle.Fill, Height = 34, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Tag = "card", Visible = false };
+    private bool fullScreen;
+    private FormBorderStyle windowedBorder;
+    private FormWindowState windowedState;
+    private Rectangle windowedBounds;
+    private Size windowedMinimumSize;
     private Image? brandLogo, loginHero;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
     private readonly Dictionary<DataGridView, DirectoryPanel> directories = new();
@@ -179,7 +185,16 @@ internal sealed class AdminForm : Form
             if (tabs.SelectedTab == methodsTab && !methodsLoaded) await Run(LoadContactMethods);
         };
         workspace.Controls.Add(bar, 0, 0); workspace.Controls.Add(tabs, 0, 1);
-        Controls.Add(workspace); Controls.Add(loginScreen);
+        var contentHost = new Panel { Dock = DockStyle.Fill };
+        contentHost.Controls.Add(workspace); contentHost.Controls.Add(loginScreen);
+        var shell = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        shell.RowStyles.Add(new RowStyle(SizeType.AutoSize)); shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var closeWindow = WindowButton("×", "Close window", (_, _) => Close());
+        var restoreWindow = WindowButton("❐", "Exit full screen (F11)", (_, _) => ToggleFullScreen());
+        var minimizeWindow = WindowButton("—", "Minimize window", (_, _) => WindowState = FormWindowState.Minimized);
+        windowControls.Controls.Add(closeWindow); windowControls.Controls.Add(restoreWindow); windowControls.Controls.Add(minimizeWindow);
+        shell.Controls.Add(windowControls, 0, 0); shell.Controls.Add(contentHost, 0, 1); Controls.Add(shell);
+        Load += (_, _) => EnterFullScreen();
         AdminTheme.Apply(this);
         recoverMfa.ForeColor = Color.White; forgetSignIn.ForeColor = Color.White;
         CenterCard();
@@ -208,6 +223,65 @@ internal sealed class AdminForm : Form
             idleTimer.Stop(); idleTimer.Dispose(); orderAlertTimer.Stop(); orderAlertTimer.Dispose(); Application.RemoveMessageFilter(idleActivity);
             imageLoader.Dispose(); client?.Dispose(); brandLogo?.Dispose(); loginHero?.Dispose();
         };
+    }
+
+    private static Button WindowButton(string text, string accessibleName, EventHandler action)
+    {
+        var button = new Button { Text = text, AccessibleName = accessibleName, Width = 46, Height = 30, Margin = Padding.Empty, Tag = "field-action", TabStop = true };
+        button.Click += action;
+        return button;
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.F11) { ToggleFullScreen(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void ToggleFullScreen()
+    {
+        if (fullScreen) ExitFullScreen(); else EnterFullScreen();
+    }
+
+    private void EnterFullScreen()
+    {
+        if (fullScreen) return;
+        var screen = Screen.FromControl(this);
+        windowedBorder = FormBorderStyle;
+        windowedState = WindowState == FormWindowState.Minimized ? FormWindowState.Normal : WindowState;
+        windowedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        windowedMinimumSize = MinimumSize;
+        if (windowedBounds.Width <= 0 || windowedBounds.Height <= 0)
+            windowedBounds = new Rectangle(screen.WorkingArea.Left, screen.WorkingArea.Top, Math.Min(1250, screen.WorkingArea.Width), Math.Min(850, screen.WorkingArea.Height));
+        SuspendLayout();
+        try
+        {
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            MinimumSize = Size.Empty;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = screen.Bounds;
+            fullScreen = true;
+            windowControls.Visible = true;
+        }
+        finally { ResumeLayout(true); }
+    }
+
+    private void ExitFullScreen()
+    {
+        if (!fullScreen) return;
+        SuspendLayout();
+        try
+        {
+            windowControls.Visible = false;
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = windowedBorder;
+            MinimumSize = windowedMinimumSize;
+            Bounds = windowedBounds;
+            WindowState = windowedState;
+            fullScreen = false;
+        }
+        finally { ResumeLayout(true); }
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };

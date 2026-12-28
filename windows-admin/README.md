@@ -57,7 +57,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-admin\build.ps1
 
 The script finds an installed .NET 10 SDK or downloads Microsoft's signed installer and installs the SDK for the current Windows user under `%LOCALAPPDATA%\NutrinSports\dotnet`. It does not change the system PATH. The first build requires internet access to Microsoft and NuGet. The execution policy bypass applies only to the build process.
 
-Run `windows-admin\publish\NutrinSports.Admin.exe` when the build finishes. The executable includes the .NET runtime; the app still requires an internet connection for Supabase. This command builds for Windows x64.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d7f55f17e751dec0d3fe73f00dd5f568e863fd4d948995576db2ef811ad17426 -->
+
+Run `windows-admin\publish\NutrinSports.Admin.exe` when the build finishes. The executable includes the .NET runtime; the app still requires an internet connection for Supabase. This command builds for Windows x64. The app opens in full screen on its current monitor. Press **F11** or select the restore button to return to a normal window; the top bar also contains minimize and close buttons.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 If you see `dotnet is not recognized` when running `dotnet publish` directly, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and reopen PowerShell, or use the build command above. If PowerShell cannot find `build.ps1`, download the version of the repository containing the `windows-admin` folder and run the command from that extracted folder.
 
