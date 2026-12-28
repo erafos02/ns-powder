@@ -192,7 +192,7 @@ loadCategories();
 
 // Search the products shown in the lineup.
 const searchForm = document.querySelector('.search-form');
-if (searchForm) {
+if (document.querySelector('#products')) {
 const searchInput = document.querySelector('#product-search');
 const searchStatus = document.querySelector('.search-status');
 const searchEmpty = document.querySelector('.search-empty');
@@ -200,7 +200,7 @@ const productCount = document.querySelector('.product-count');
 const productSort = document.querySelector('#product-sort');
 
 function filterProducts() {
-  const terms = searchInput.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const terms = (searchInput?.value || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   let matches = 0;
   document.querySelectorAll('.product-card').forEach(card => {
     const searchable = `${card.dataset.search} ${card.querySelector('.product-meta').textContent}`.toLowerCase();
@@ -209,8 +209,8 @@ function filterProducts() {
     if (match) matches++;
   });
   if (productCount && categoryCatalogReady) productCount.textContent = `Showing ${matches} ${matches === 1 ? 'item' : 'items'}`;
-  searchEmpty.hidden = (!terms.length && !selectedCategory) || matches > 0;
-  searchStatus.textContent = (terms.length || selectedCategory) ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
+  if (searchEmpty) searchEmpty.hidden = (!terms.length && !selectedCategory) || matches > 0;
+  if (searchStatus) searchStatus.textContent = (terms.length || selectedCategory) ? `${matches} ${matches === 1 ? 'product' : 'products'} found` : '';
 }
 function sortProducts() {
   const grid = document.querySelector('#products');
@@ -230,14 +230,14 @@ document.addEventListener('catalog-loaded', () => {
   filterProducts();
 });
 document.addEventListener('category-changed', filterProducts);
-searchInput.addEventListener('input', filterProducts);
-searchForm.addEventListener('submit', event => {
+searchInput?.addEventListener('input', filterProducts);
+searchForm?.addEventListener('submit', event => {
   event.preventDefault();
   filterProducts();
   document.querySelector('#shop').scrollIntoView();
 });
 document.querySelectorAll('.category-link, a[href="#shop"], a[href="#products"]').forEach(link => link.addEventListener('click', () => {
-  searchInput.value = '';
+  if (searchInput) searchInput.value = '';
   filterProducts();
 }));
 
@@ -254,7 +254,7 @@ if (document.body.classList.contains('home-page') && 'IntersectionObserver' in w
       }
     });
   }, { threshold: 0.1 });
-  document.querySelectorAll('.manifesto-inner, .shop .section-heading, .routine-heading, .routine-grid article, .story-photo, .story-copy, .bottom-cta .wrap').forEach(element => {
+  document.querySelectorAll('.shop .section-heading, .story-photo, .story-copy, .bottom-cta .wrap').forEach(element => {
     element.classList.add('reveal-ready');
     revealObserver.observe(element);
   });

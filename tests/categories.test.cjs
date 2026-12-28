@@ -12,7 +12,7 @@ class Element {
   querySelector(selector) { return this.children.find(child => `.${child.className}` === selector) || { textContent: '' }; }
   scrollIntoView() {}
 }
-function setup(supabaseRequest) {
+function setup(supabaseRequest, withSearch = true) {
   const events = {};
   const list = new Element(), status = new Element(), explore = new Element(), search = new Element(), searchStatus = new Element(), empty = new Element(), shop = new Element();
   const productCount = new Element(), productSort = new Element(), grid = new Element();
@@ -25,6 +25,7 @@ function setup(supabaseRequest) {
   grid.querySelectorAll = () => grid.children.slice();
   grid.append = card => { grid.children = grid.children.filter(item => item !== card); grid.children.push(card); };
   const elements = { '.category-list': list, '.category-status': status, '.category-explore': explore, '.search-form': new Element(), '#product-search': search, '.search-status': searchStatus, '.search-empty': empty, '#shop': shop, '.product-count': productCount, '#product-sort': productSort, '#products': grid };
+  if (!withSearch) { elements['.search-form'] = null; elements['#product-search'] = null; elements['.search-status'] = null; elements['.product-count'] = null; elements['#product-sort'] = null; }
   const document = {
     querySelector: selector => elements[selector],
     querySelectorAll: selector => selector === '.product-card' ? grid.children : selector === '.category-button' ? list.children : [],
@@ -85,4 +86,18 @@ test('sorting uses catalog prices and keeps the active filter', async () => {
   assert.equal(cards[0].hidden, false); assert.equal(cards[1].hidden, true);
   productSort.value = 'price-asc'; productSort.listeners.change();
   assert.deepEqual(grid.children, [cards[1], cards[0]]);
+});
+
+
+test('homepage category filtering works without a search form', async () => {
+  const { list, explore, cards, document, empty, grid } = setup(async () => rows, false);
+  await new Promise(resolve => setImmediate(resolve));
+  document.dispatchEvent({ type: 'catalog-loaded' });
+  list.children[0].listeners.click();
+  assert.equal(cards[0].hidden, false); assert.equal(cards[1].hidden, true);
+  grid.children = [cards[0]];
+  list.children[1].listeners.click();
+  assert.equal(cards[0].hidden, true); assert.equal(empty.hidden, false);
+  explore.listeners.click();
+  assert.equal(cards[0].hidden, false); assert.equal(empty.hidden, true);
 });
