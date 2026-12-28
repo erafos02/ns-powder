@@ -4,9 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 class Element {
-  constructor(tag = 'div') { this.tag = tag; this.children = []; this.dataset = {}; this.textContent = ''; this.className = ''; }
+  constructor(tag = 'div') { this.tag = tag; this.children = []; this.dataset = {}; this.attributes = {}; this.textContent = ''; this.className = ''; }
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+  querySelector(tag) { return this.children.find(child => child.tag === tag); }
 }
 async function render(pageName, result) {
   const page = new Element('main'), status = new Element('p'), container = new Element('div');
@@ -14,6 +17,7 @@ async function render(pageName, result) {
   page.querySelector = selector => selector === '.page-content-status' ? status : selector === '.page-content-blocks' ? container : null;
   let requested;
   const context = {
+    window: { location: { hash: '' } },
     document: { querySelector: () => page, createElement: tag => new Element(tag) },
     supabaseRequest: async path => { requested = path; if (result instanceof Error) throw result; return typeof result === 'function' ? result(path) : result; }
   };
@@ -28,7 +32,9 @@ test('renders admin text as text, with ordered intro and FAQ blocks', async () =
   assert.equal(status.textContent, ''); assert.equal(container.children.length, 2);
   assert.equal(container.children[0].children[0].textContent, data[0].title);
   assert.equal(container.children[0].children[1].textContent, data[0].body);
-  assert.equal(container.children[1].tag, 'details'); assert.equal(container.children[1].children[0].tag, 'summary');
+  assert.equal(container.children[1].className, 'faq-section');
+  assert.equal(container.children[1].children[1].children[0].tag, 'details');
+  assert.equal(container.children[1].children[1].children[0].children[0].tag, 'summary');
 });
 
 test('empty and unavailable content show distinct messages', async () => {
@@ -60,9 +66,47 @@ test('contact methods remain between the intro and other content', async () => {
   const page = new Element('main'), status = new Element('p'), container = new Element('div'), methods = new Element('section');
   page.dataset.contentPage = 'contact';
   page.querySelector = selector => ({ '.page-content-status': status, '.page-content-blocks': container, '.contact-methods': methods })[selector];
-  const context = { document: { querySelector: () => page, createElement: tag => new Element(tag) }, supabaseRequest: async () => [{ kind: 'intro', title: 'Hello', body: 'Intro' }, { kind: 'faq', title: 'Question', body: 'Answer' }] };
+  const context = { window: { location: { hash: '' } }, document: { querySelector: () => page, createElement: tag => new Element(tag) }, supabaseRequest: async () => [{ kind: 'intro', title: 'Hello', body: 'Intro' }, { kind: 'faq', title: 'Question', body: 'Answer' }] };
   await vm.runInNewContext(fs.readFileSync('page-content.js', 'utf8'), context);
   assert.equal(container.children[0].className, 'content-block content-block--intro');
   assert.equal(container.children[1], methods);
-  assert.equal(container.children[2].tag, 'details');
+  assert.equal(container.children[2].className, 'faq-section');
+  assert.equal(container.children[2].children[1].children[0].tag, 'details');
+});
+
+
+test('FAQ heading and questions stay editable and in order within the contact layout', async () => {
+  const data = [{ kind: 'intro', title: 'Contact', body: 'Intro' }, { kind: 'section', title: 'CUSTOM QUESTIONS', body: 'Help text' }, { kind: 'faq', title: '<script>Question</script>', body: 'Answer' }, { kind: 'faq', title: 'Second', body: 'Second answer' }, { kind: 'section', title: 'Other information', body: 'Other text' }];
+  const { container } = await render('contact', data);
+  assert.equal(container.children.length, 3);
+  const group = container.children[1], lead = group.children[0], list = group.children[1];
+  assert.equal(group.id, 'faq-heading');
+  assert.equal(lead.children[0].children[0].textContent, 'CUSTOM');
+  assert.equal(lead.children[0].children[0].children[0].textContent, ' QUESTIONS');
+  assert.equal(lead.children[0].children[1].textContent, 'Help text');
+  assert.equal(list.children.length, 2); assert.equal(list.children[0].children[0].textContent, '<script>Question</script>');
+  assert.equal(container.children[2].children[0].textContent, 'Other information');
+});
+
+test('About page keeps its existing content order and does not group FAQ entries', async () => {
+  const { container } = await render('about', [{ kind: 'section', title: 'About', body: 'Text' }, { kind: 'faq', title: 'Q', body: 'A' }]);
+  assert.equal(container.children[0].className, 'content-block content-block--section');
+  assert.equal(container.children[1].tag, 'details');
+});
+
+test('tracking link and FAQ anchor move to the first FAQ group', async () => {
+  const page = new Element('main'), status = new Element('p'), container = new Element('div'), methods = new Element('section'), track = new Element('a');
+  page.dataset.contentPage = 'contact'; container.setAttribute('id', 'faq-heading');
+  page.querySelector = selector => ({ '.page-content-status': status, '.page-content-blocks': container, '.contact-methods': methods, '.content-track-link': track })[selector];
+  let scrolled = false;
+  const context = { window: { location: { hash: '#faq-heading' } }, document: { querySelector: () => page, createElement: tag => new Element(tag), getElementById: () => ({ scrollIntoView: () => { scrolled = true; } }) }, supabaseRequest: async () => [{ kind: 'section', title: 'FAQ', body: 'Help' }, { kind: 'faq', title: 'Q', body: 'A' }] };
+  await vm.runInNewContext(fs.readFileSync('page-content.js', 'utf8'), context);
+  const group = container.children[1];
+  assert.equal(container.attributes.id, undefined); assert.equal(group.id, 'faq-heading');
+  assert.equal(group.children[0].children[1], track); assert.equal(scrolled, true);
+});
+
+test('FAQ entries without an introductory section remain visible and editable', async () => {
+  const { container } = await render('contact', [{ kind: 'faq', title: 'Question', body: 'Answer' }]);
+  assert.equal(container.children[0].children[1].children[0].children[0].textContent, 'Question');
 });

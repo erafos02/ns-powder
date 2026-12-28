@@ -6,6 +6,7 @@
   const container = page.querySelector('.page-content-blocks');
   const name = page.dataset.contentPage;
   const contactMethods = page.querySelector('.contact-methods');
+  const trackLink = page.querySelector('.content-track-link');
   if (name !== 'about' && name !== 'contact') return;
   try {
     const entries = [];
@@ -27,11 +28,42 @@
       block.append(heading, body);
       return block;
     });
-    if (contactMethods) {
-      const firstNonIntro = entries.findIndex(entry => entry.kind !== 'intro');
-      blocks.splice(firstNonIntro < 0 ? blocks.length : firstNonIntro, 0, contactMethods);
-    }
-    container.replaceChildren(...blocks);
+    if (name === 'contact') {
+      const layout = [];
+      let insertedMethods = false;
+      let firstFaq = true;
+      for (let i = 0; i < entries.length;) {
+        if (contactMethods && !insertedMethods && entries[i].kind !== 'intro') {
+          layout.push(contactMethods); insertedMethods = true;
+        }
+        const hasHeading = entries[i].kind === 'section' && entries[i + 1]?.kind === 'faq';
+        if (hasHeading || entries[i].kind === 'faq') {
+          const group = document.createElement('section'); group.className = 'faq-section';
+          group.setAttribute('aria-label', 'Frequently asked questions');
+          const lead = document.createElement('div'); lead.className = 'faq-section-lead';
+          if (hasHeading) {
+            const headingBlock = blocks[i++];
+            const heading = headingBlock.querySelector('h2');
+            const match = heading.textContent.match(/(\s+\S+\s*)$/);
+            if (match && heading.textContent.length > match[0].length) {
+              const accent = document.createElement('span'); accent.textContent = match[0];
+              heading.textContent = heading.textContent.slice(0, -match[0].length);
+              heading.append(accent);
+            }
+            lead.append(headingBlock);
+          }
+          if (firstFaq && trackLink) lead.append(trackLink);
+          const list = document.createElement('div'); list.className = 'faq-section-list';
+          while (i < entries.length && entries[i].kind === 'faq') list.append(blocks[i++]);
+          group.append(lead, list);
+          if (firstFaq) { container.removeAttribute('id'); group.id = 'faq-heading'; firstFaq = false; }
+          layout.push(group);
+        } else layout.push(blocks[i++]);
+      }
+      if (contactMethods && !insertedMethods) layout.push(contactMethods);
+      container.replaceChildren(...layout);
+      if (!firstFaq && window.location.hash === '#faq-heading') document.getElementById('faq-heading')?.scrollIntoView();
+    } else container.replaceChildren(...blocks);
     status.textContent = entries.length ? '' : 'No content has been added yet.';
   } catch {
     status.textContent = 'Content is unavailable right now. Please try again later.';
