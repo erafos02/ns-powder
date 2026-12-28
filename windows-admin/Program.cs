@@ -52,12 +52,20 @@ internal sealed class AdminForm : Form
     private readonly DataGridView orders = Grid("Date (UTC)", "Reference", "Customer", "Total", "Status");
     private readonly TextBox orderDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill };
     private readonly ComboBox orderStatus = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
+    private readonly TabPage contentTab = new("Page content");
+    private readonly DataGridView contentRows = Grid("Title", "Type", "Order");
+    private readonly ComboBox contentPage = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
+    private readonly ComboBox contentKind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox contentTitle = new(), contentBody = new() { Multiline = true, Height = 140, ScrollBars = ScrollBars.Vertical }, contentOrder = new();
+    private readonly FlowLayoutPanel contentEdit = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+    private Guid? contentId;
+    private bool contentBusy, contentLoaded;
     private readonly TextBox folder = new() { Width = 480, ReadOnly = true };
     private readonly ComboBox file = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
-    private static readonly string[] SiteFiles = ["index.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
+    private static readonly string[] SiteFiles = ["index.html", "about.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "page-content.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
 
     public AdminForm()
     {
@@ -91,7 +99,8 @@ internal sealed class AdminForm : Form
         bar.Controls.Add(Logo(165, 75));
         bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
         bar.Controls.Add(notice);
-        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.SelectedIndexChanged += async (_, _) => { if (client is not null && tabs.SelectedTab == contentTab && !contentLoaded) await Run(LoadPageContent); };
         workspace.Controls.Add(bar, 0, 0); workspace.Controls.Add(tabs, 0, 1);
         Controls.Add(workspace); Controls.Add(loginScreen);
         AdminTheme.Apply(this);
@@ -135,7 +144,7 @@ internal sealed class AdminForm : Form
         try
         {
             var next = await AdminLogin.Authenticate(url.Text, key.Text, email.Text, password.Text);
-            client?.Dispose(); client = next; password.Clear();
+            client?.Dispose(); client = next; password.Clear(); contentLoaded = false;
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
@@ -469,6 +478,87 @@ internal sealed class AdminForm : Form
         var result = await client!.Request($"/rest/v1/orders?id=eq.{id}", HttpMethod.Patch, new { status = orderStatus.SelectedItem.ToString() }, true) as JsonArray;
         if (result?.Count != 1) throw new InvalidOperationException("Status was not updated. Refresh and try again.");
         await LoadOrders();
+    }
+
+    private TabPage PageContentTab()
+    {
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        contentPage.Items.AddRange(["about", "contact"]); contentPage.SelectedIndex = 0;
+        controls.Controls.Add(new Label { Text = "Page", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        controls.Controls.Add(contentPage);
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadPageContent)));
+        controls.Controls.Add(Button("New text", (_, _) => { if (!contentBusy) { contentRows.ClearSelection(); ClearPageContent(); } }));
+        contentPage.SelectedIndexChanged += async (_, _) => { contentLoaded = false; if (client is not null) await Run(LoadPageContent); };
+        left.Controls.Add(controls, 0, 0); left.Controls.Add(contentRows, 0, 1);
+        contentKind.Items.AddRange(["intro", "section", "faq"]); contentKind.SelectedIndex = 0;
+        Field(contentEdit, "Type (intro, section or FAQ)", contentKind);
+        Field(contentEdit, "Heading", contentTitle);
+        Field(contentEdit, "Text", contentBody);
+        Field(contentEdit, "Display order (lowest first)", contentOrder);
+        contentEdit.Controls.Add(new Label { Text = "Plain text only. Changes appear on the website after refresh.", Width = 300, Height = 50 });
+        contentEdit.Controls.Add(Button("Save text", async (_, _) => await Run(SavePageContent)));
+        contentEdit.Controls.Add(Button("Delete text", async (_, _) => await Run(DeletePageContent)));
+        contentRows.SelectionChanged += (_, _) => SelectPageContent();
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(contentEdit); contentTab.Controls.Add(split);
+        ClearPageContent();
+        return contentTab;
+    }
+    private void ClearPageContent()
+    {
+        contentId = null; contentTitle.Clear(); contentBody.Clear(); contentOrder.Text = "0"; contentKind.SelectedIndex = 0;
+    }
+    private async Task LoadPageContent()
+    {
+        if (contentBusy) return;
+        contentBusy = true; contentLoaded = false; contentPage.Enabled = contentRows.Enabled = contentEdit.Enabled = false;
+        contentRows.Rows.Clear(); ClearPageContent();
+        try
+        {
+            var page = contentPage.SelectedItem?.ToString() ?? throw new InvalidOperationException("Choose a page.");
+            var rows = await PageContentService.Load(client!, page);
+            foreach (var item in rows)
+            {
+                int index = contentRows.Rows.Add(item["title"]?.ToString() ?? "", item["kind"]?.ToString() ?? "", item["sort_order"]?.ToString() ?? "");
+                contentRows.Rows[index].Tag = item;
+            }
+            contentRows.ClearSelection(); ClearPageContent(); contentLoaded = true;
+        }
+        finally { contentBusy = false; contentPage.Enabled = contentRows.Enabled = contentEdit.Enabled = true; }
+    }
+    private void SelectPageContent()
+    {
+        if (contentBusy || contentRows.SelectedRows.Count != 1 || contentRows.SelectedRows[0].Tag is not JsonObject item) return;
+        contentId = Guid.Parse(item["id"]!.ToString());
+        contentTitle.Text = item["title"]?.ToString(); contentBody.Text = item["body"]?.ToString();
+        contentOrder.Text = item["sort_order"]?.ToString(); contentKind.SelectedItem = item["kind"]?.ToString();
+    }
+    private async Task SavePageContent()
+    {
+        var page = contentPage.SelectedItem?.ToString() ?? throw new InvalidOperationException("Choose a page.");
+        var kind = contentKind.SelectedItem?.ToString() ?? throw new InvalidOperationException("Choose a text type.");
+        tabs.Enabled = false;
+        try
+        {
+            await PageContentService.Save(client!, contentId, page, kind, contentTitle.Text, contentBody.Text, contentOrder.Text);
+            await LoadPageContent();
+        }
+        finally { tabs.Enabled = true; }
+    }
+    private async Task DeletePageContent()
+    {
+        if (!contentId.HasValue) throw new InvalidOperationException("Select text first.");
+        if (MessageBox.Show(this, "Delete this text?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var page = contentPage.SelectedItem?.ToString() ?? throw new InvalidOperationException("Choose a page.");
+        tabs.Enabled = false;
+        try
+        {
+            await PageContentService.Delete(client!, contentId.Value, page);
+            await LoadPageContent();
+        }
+        finally { tabs.Enabled = true; }
     }
 
     private TabPage WebsiteTab()

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using NutrinSports.Admin;
@@ -71,13 +72,37 @@ if (args.Length > 0)
     int length = BitConverter.ToInt32(data.AsSpan(0, 4));
     Check(data.AsSpan(4, length).SequenceEqual(File.ReadAllBytes("assets/nutrinsports-logo.png")), "Embedded logo must match the storefront logo.");
 }
+var contentHandler = new FakeHandler();
+using (var admin = new StoreClient("https://example.supabase.co", "public-key", contentHandler))
+{
+    await admin.Login("admin@example.com", "password");
+    var items = await PageContentService.Load(admin, "about");
+    Check(items.Count == 1 && contentHandler.ContentRequests[0].Path.Contains("page=eq.about"), "Content must load for the selected page.");
+    var id = Guid.Parse("12345678-1234-4123-8123-123456789012");
+    await PageContentService.Save(admin, null, "contact", "faq", " Question ", " Answer ", "10");
+    await PageContentService.Save(admin, id, "about", "section", "Heading", "Body", "20");
+    await PageContentService.Delete(admin, id, "about");
+    Check(contentHandler.ContentRequests[1].Method == HttpMethod.Post, "New content must be inserted.");
+    var payload = JsonNode.Parse(contentHandler.ContentRequests[1].Body!)!;
+    Check(payload["page"]!.ToString() == "contact" && payload["kind"]!.ToString() == "faq" && payload["title"]!.ToString() == "Question", "Saved text must carry its selected page and type.");
+    Check(contentHandler.ContentRequests[2].Method == HttpMethod.Patch && contentHandler.ContentRequests[2].Path.Contains($"id=eq.{id}&page=eq.about"), "Edits must target the selected entry and page.");
+    Check(contentHandler.ContentRequests[3].Method == HttpMethod.Delete && contentHandler.ContentRequests[3].Path.Contains($"id=eq.{id}&page=eq.about"), "Deletes must target the selected entry and page.");
+    try { await PageContentService.Save(admin, null, "other", "intro", "x", "y", "0"); throw new Exception("Invalid page was accepted."); }
+    catch (ArgumentException) { }
+    try { await PageContentService.Save(admin, null, "about", "intro", "x", "y", "bad"); throw new Exception("Invalid order was accepted."); }
+    catch (ArgumentException) { }
+    contentHandler.EmptyContentResult = true;
+    try { await PageContentService.Delete(admin, id, "about"); throw new Exception("A missing row was treated as deleted."); }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("not deleted")) { }
+}
 try { using var client = new StoreClient("http://example.com", "public-key"); throw new Exception("HTTP URL was accepted."); }
 catch (ArgumentException) { }
 Console.WriteLine("Windows admin client checks passed.");
 
 sealed class FakeHandler : HttpMessageHandler
 {
-    public bool Admin = true, RejectLogin, Disposed;
+    public bool Admin = true, RejectLogin, Disposed, EmptyContentResult;
+    public List<(string Path, HttpMethod Method, string? Body)> ContentRequests = [];
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
     public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -102,6 +127,11 @@ sealed class FakeHandler : HttpMessageHandler
             {
                 if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect category upload request.");
                 CategoryUploads++; content = "{}";
+            }
+            else if (path.StartsWith("/rest/v1/page_content"))
+            {
+                ContentRequests.Add((path, request.Method, request.Content?.ReadAsStringAsync().GetAwaiter().GetResult()));
+                content = EmptyContentResult ? "[]" : "[{\"id\":\"12345678-1234-4123-8123-123456789012\"}]";
             }
             else if (path.Contains("products"))
             {
