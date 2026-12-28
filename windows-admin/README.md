@@ -56,7 +56,13 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 <!-- coderabbit-ai-generated-section:v1:0d82cf6c49dd802b228d7474d9cd9be0cbe95d1d898ffe649da7973e031740e7 -->
 
-- **Slides:** run `supabase/migrations/20261227000002_slides.sql` after the store and admin migrations, then run `supabase/migrations/20261227000005_slideshow_settings.sql` before deploying the updated website and admin app. In the Slides tab, create or select a slide, enter an image description, optionally enter a full HTTP(S) link, choose a JPG, PNG or WebP image (maximum 10 MB), set its display order and visibility, and save. Lower order numbers appear first. Edit, hide or delete slides in the same tab. Use the playback settings to enable or stop automatic advance and set the interval from 2 to 120 seconds. Only store administrators can change these settings. Changes apply when visitors reload the page. Visitors can pause playback for their own session, and reduced-motion settings stop automatic playback initially. The carousel stays hidden when no slides are visible; if settings are unavailable, slides remain available for manual browsing.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a6cec489c4544c870b4e68aa5855b4680c4b4265a137e2a178f57585ec27fa33 -->
+
+- **Slides:** run `supabase/migrations/20261227000002_slides.sql` after the store and admin migrations, then run `supabase/migrations/20261227000005_slideshow_settings.sql` before deploying the updated website and admin app. In the Slides tab, create or select a slide, enter an image description, optionally enter a full HTTP(S) link, choose a JPG, PNG or WebP image (maximum 10 MB), set its display order and visibility, and save. Lower order numbers appear first. Edit, hide or delete slides in the same tab. Use the playback settings to enable or stop automatic advance and set the interval from 2 to 120 seconds. Only store administrators can change these settings. Changes apply when visitors reload the page. Visitors can stop automatic playback for their current visit by choosing a slide or using the arrow controls; reduced-motion settings stop it initially. The carousel stays hidden when no slides are visible; if settings are unavailable, slides remain available for manual browsing.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 - Uploaded images are stored in the public `slides` Storage bucket, so their URLs are public even if a slide is hidden. Replacing or deleting a slide does not remove its image from Storage; remove unused images in the Supabase dashboard after checking they are not in use.
