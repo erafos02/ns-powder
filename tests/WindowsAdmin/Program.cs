@@ -34,10 +34,10 @@ catch (ArgumentException) { }
 
 var searchData = new Dictionary<string, List<JsonObject>>
 {
-    ["Products"] = new() { JsonNode.Parse("""{"id":"11111111-1111-4111-8111-111111111111","name":"Whey Protein"}""")!.AsObject() },
+    ["Products"] = new() { JsonNode.Parse("""{"id":"11111111-1111-4111-8111-111111111111","name":"Whey Protein","product_number":"NS-250"}""")!.AsObject() },
     ["Orders"] = new() { JsonNode.Parse("""{"id":"22222222-2222-4222-8222-222222222222","reference_id":"12345678901","customer":{"fullName":"Example Customer"}}""")!.AsObject() }
 };
-Check(AdminSearch.Find("whey", searchData).Single().Directory == "Products" && AdminSearch.Find("78901", searchData).Single().Directory == "Orders", "Global search must match product names and order references.");
+Check(AdminSearch.Find("whey", searchData).Single().Directory == "Products" && AdminSearch.Find("NS-250", searchData).Single().Directory == "Products" && AdminSearch.Find("78901", searchData).Single().Directory == "Orders", "Global search must match product names, product numbers and order references.");
 try { AdminSearch.Find("x", searchData); throw new Exception("Short search accepted."); } catch (ArgumentException) { }
 
 var directoryItems = Enumerable.Range(0, 18).Select(i => new DirectoryItem(i, $"Product {i}", i % 2 == 0 ? "Visible" : "Hidden")).ToArray();
@@ -75,6 +75,45 @@ using (var security = new StoreClient("https://example.supabase.co", "public-key
     await security.SignOutCurrent();
     Check(securityHandler.PasswordUpdates == 1 && securityHandler.OtherSessionRevocations == 1 && securityHandler.LocalSessionRevocations == 1, "Security settings must use the current user's password and other-session endpoints.");
 }
+
+var imageDir = Path.Combine(Path.GetTempPath(), "nutrinsports-product-" + Guid.NewGuid());
+Directory.CreateDirectory(imageDir);
+try
+{
+    using var bitmap = new SKBitmap(32, 16);
+    bitmap.Erase(SKColors.Gold);
+    using var image = SKImage.FromBitmap(bitmap);
+    ProductImage? png = null;
+    foreach (var (format, extension) in new[] { (SKEncodedImageFormat.Jpeg, ".jpg"), (SKEncodedImageFormat.Png, ".png"), (SKEncodedImageFormat.Webp, ".webp") })
+    {
+        using var encoded = image.Encode(format, 90);
+        var path = Path.Combine(imageDir, "product" + extension);
+        var bytes = encoded.ToArray(); await File.WriteAllBytesAsync(path, bytes);
+        var prepared = await ProductImage.ReadAsync(path);
+        Check(prepared.Width == 32 && prepared.Height == 16 && prepared.Bytes.SequenceEqual(bytes), $"{format} upload must retain the image bytes and dimensions.");
+        if (format == SKEncodedImageFormat.Png) png = prepared;
+    }
+    var mismatch = Path.Combine(imageDir, "mismatch.jpg");
+    await File.WriteAllBytesAsync(mismatch, png!.Bytes);
+    try { await ProductImage.ReadAsync(mismatch); throw new Exception("A mismatched extension was accepted."); } catch (ArgumentException) { }
+    var oversized = Path.Combine(imageDir, "oversized.png");
+    using (var file = File.Create(oversized)) file.SetLength(ImagePreviewDecoder.MaxBytes + 1L);
+    try { await ProductImage.ReadAsync(oversized); throw new Exception("An oversized image was accepted."); } catch (ArgumentException) { }
+    var productHandler = new FakeHandler { ProductFixture = true, ExpectedProductBytes = png.Bytes };
+    using var productClient = new StoreClient("https://example.supabase.co", "public-key", productHandler);
+    await productClient.Login("admin@example.com", "password");
+    var loaded = await ProductService.Load(productClient);
+    Check(loaded.Single()["product_number"]?.ToString() == "NS-250", "An administrator must see the saved product number.");
+    var oldInput = ProductInput.Create("Whey", "NS-250", "Description", "100", "120", "2", "https://legacy.example.test/old.png", null, true);
+    await ProductService.Save(productClient, Guid.Parse("11111111-1111-4111-8111-111111111111"), oldInput);
+    Check(productHandler.ProductSavePayload?["p_image_url"]?.ToString() == "https://legacy.example.test/old.png" && productHandler.ProductSavePayload?["p_product_number"]?.ToString() == "NS-250", "Editing without an upload must preserve the existing URL and number.");
+    var uploadedUrl = await productClient.UploadProductImage(png);
+    Check(uploadedUrl.StartsWith("https://example.supabase.co/storage/v1/object/public/product-images/") && productHandler.ProductUploads == 1, "Product uploads must return the public product image URL.");
+    await ProductService.Save(productClient, null, oldInput with { ImageUrl = uploadedUrl });
+    Check(productHandler.ProductSavePayload?["p_id"] is null && productHandler.ProductSavePayload?["p_image_url"]?.ToString() == uploadedUrl, "A new product must save its uploaded URL.");
+    try { ProductInput.Create("Whey", new string('x', 81), "", "100", "", "", null, null, true); throw new Exception("A long product number was accepted."); } catch (ArgumentException) { }
+}
+finally { Directory.Delete(imageDir, true); }
 
 var handler = new FakeHandler();
 using (var client = new StoreClient("https://example.supabase.co", "public-key", handler))
@@ -288,7 +327,10 @@ sealed class FakeProtector : ICredentialProtector
 
 sealed class FakeHandler : HttpMessageHandler
 {
-    public bool Admin = true, PolicyReady = true, RejectLogin, Disposed, EmptyContentResult, VerifiedMfa, RejectMfa, MfaVerified, AdminChecked, EnrollmentRequested;
+    public bool Admin = true, PolicyReady = true, RejectLogin, Disposed, EmptyContentResult, VerifiedMfa, RejectMfa, MfaVerified, AdminChecked, EnrollmentRequested, ProductFixture;
+    public int ProductUploads;
+    public byte[]? ExpectedProductBytes;
+    public JsonNode? ProductSavePayload;
     public List<(string Path, HttpMethod Method, string? Body)> ContentRequests = [];
     public List<(string Path, HttpMethod Method, string? Body)> MethodRequests = [];
     public List<JsonNode?> RecoveryRequests = [];
@@ -329,6 +371,21 @@ sealed class FakeHandler : HttpMessageHandler
             }
             else if (path.Contains("admin_mfa_policy_ready")) content = PolicyReady ? "true" : "false";
             else if (path.Contains("is_store_admin")) { AdminChecked = true; content = Admin ? "true" : "false"; }
+            else if (path.StartsWith("/storage/v1/object/product-images/"))
+            {
+                if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/png" || ExpectedProductBytes is null || !request.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult().SequenceEqual(ExpectedProductBytes)) throw new Exception("Incorrect product image upload.");
+                ProductUploads++; content = "{}";
+            }
+            else if (path == "/rest/v1/rpc/save_admin_product")
+            {
+                if (request.Method != HttpMethod.Post) throw new Exception("Incorrect product save request.");
+                ProductSavePayload = JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                content = "\"11111111-1111-4111-8111-111111111111\"";
+            }
+            else if (path.StartsWith("/rest/v1/product_admin_numbers?"))
+                content = "[{\"product_id\":\"11111111-1111-4111-8111-111111111111\",\"product_number\":\"NS-250\"}]";
+            else if (ProductFixture && path.StartsWith("/rest/v1/products?"))
+                content = "[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"name\":\"Whey\"}]";
             else if (path.StartsWith("/storage/v1/object/slides/"))
             {
                 if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect upload request.");

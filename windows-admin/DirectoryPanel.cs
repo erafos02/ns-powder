@@ -14,27 +14,55 @@ internal sealed class DirectoryPanel : TableLayoutPanel
     private readonly Button previous = new() { Text = "‹ Previous", AutoSize = true };
     private readonly Button next = new() { Text = "Next ›", AutoSize = true };
     private readonly Func<JsonObject, string?>? filterValue;
+    private readonly FlowLayoutPanel pageNumbers = new() { AutoSize = true, WrapContents = false, Tag = "card" };
+    private readonly bool productLayout;
     private int page;
     public event Action? VisibleRowsChanged;
 
-    public DirectoryPanel(string title, DataGridView grid, FlowLayoutPanel actions, Func<JsonObject, string?>? filterValue = null, int pageSize = 10)
+    public DirectoryPanel(string title, DataGridView grid, FlowLayoutPanel actions, Func<JsonObject, string?>? filterValue = null, int pageSize = 10, bool productLayout = false)
     {
         this.grid = grid;
         this.filterValue = filterValue;
         this.pageSize = pageSize;
-        Dock = DockStyle.Fill; Padding = new Padding(12); Tag = "card"; RowCount = 5; ColumnCount = 1;
-        RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.Percent, 100)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this.productLayout = productLayout;
+        Dock = DockStyle.Fill; Padding = new Padding(12); Tag = "card"; ColumnCount = 1;
         var heading = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Tag = "card" };
         heading.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font("Segoe UI", 14, FontStyle.Bold), Padding = new Padding(0, 6, 12, 0) });
         heading.Controls.Add(summary);
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(0, 8, 0, 8), Tag = "card" };
-        search.PlaceholderText = "Search " + title.ToLowerInvariant() + "...";
-        filters.Controls.Add(search);
-        if (filterValue is not null) { filter.Items.Add("All"); filter.SelectedIndex = 0; filters.Controls.Add(filter); }
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Tag = "card" };
-        footer.Controls.Add(pageLabel); footer.Controls.Add(previous); footer.Controls.Add(next);
-        Controls.Add(heading, 0, 0); Controls.Add(actions, 0, 1); Controls.Add(filters, 0, 2); Controls.Add(grid, 0, 3); Controls.Add(footer, 0, 4);
+        search.PlaceholderText = productLayout ? "Search products..." : "Search " + title.ToLowerInvariant() + "...";
+        if (filterValue is not null) { filter.Items.Add(productLayout ? "All Categories" : "All"); filter.SelectedIndex = 0; }
+        if (productLayout)
+        {
+            RowCount = 4;
+            RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            RowStyles.Add(new RowStyle(SizeType.Percent, 100)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "card" };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            actions.Dock = DockStyle.None; actions.Anchor = AnchorStyles.Right; actions.Tag = "card";
+            header.Controls.Add(heading, 0, 0); header.Controls.Add(actions, 1, 0);
+            var filters = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Padding = new Padding(0, 8, 0, 8), Tag = "card" };
+            filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
+            search.Dock = DockStyle.Fill; filter.Dock = DockStyle.Fill;
+            filters.Controls.Add(search, 0, 0); filters.Controls.Add(filter, 1, 0);
+            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "card" };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var navigation = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Tag = "card" };
+            previous.Text = "‹"; next.Text = "›";
+            navigation.Controls.Add(previous); navigation.Controls.Add(pageNumbers); navigation.Controls.Add(next);
+            footer.Controls.Add(pageLabel, 0, 0); footer.Controls.Add(navigation, 1, 0);
+            Controls.Add(header, 0, 0); Controls.Add(filters, 0, 1); Controls.Add(grid, 0, 2); Controls.Add(footer, 0, 3);
+        }
+        else
+        {
+            RowCount = 5;
+            RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.Percent, 100)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(0, 8, 0, 8), Tag = "card" };
+            filters.Controls.Add(search); if (filterValue is not null) filters.Controls.Add(filter);
+            var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Tag = "card" };
+            footer.Controls.Add(pageLabel); footer.Controls.Add(previous); footer.Controls.Add(next);
+            Controls.Add(heading, 0, 0); Controls.Add(actions, 0, 1); Controls.Add(filters, 0, 2); Controls.Add(grid, 0, 3); Controls.Add(footer, 0, 4);
+        }
         search.TextChanged += (_, _) => { page = 0; RefreshRows(); };
         filter.SelectedIndexChanged += FilterChanged;
         previous.Click += (_, _) => { page--; RefreshRows(); };
@@ -45,7 +73,9 @@ internal sealed class DirectoryPanel : TableLayoutPanel
     {
         if (grid.IsDisposed) return;
         var needle = search.Text.Trim();
-        string selected = filter.SelectedItem?.ToString() ?? "All";
+        string allLabel = productLayout ? "All Categories" : "All";
+        string selected = filter.SelectedItem?.ToString() ?? allLabel;
+        bool allSelected = filter.SelectedIndex <= 0;
         if (filterValue is not null)
         {
             var values = grid.Rows.Cast<DataGridViewRow>().Select(r => r.Tag as JsonObject)
@@ -53,15 +83,21 @@ internal sealed class DirectoryPanel : TableLayoutPanel
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase).ToArray();
             filter.BeginUpdate();
             filter.SelectedIndexChanged -= FilterChanged;
-            filter.Items.Clear(); filter.Items.Add("All"); filter.Items.AddRange(values!);
-            filter.SelectedItem = filter.Items.Cast<object>().FirstOrDefault(v => string.Equals(v.ToString(), selected, StringComparison.OrdinalIgnoreCase)) ?? "All";
+            filter.Items.Clear(); filter.Items.Add(allLabel); filter.Items.AddRange(values!);
+            if (productLayout && !allSelected)
+            {
+                int match = Array.FindIndex(values, value => string.Equals(value, selected, StringComparison.OrdinalIgnoreCase));
+                filter.SelectedIndex = match < 0 ? 0 : match + 1;
+            }
+            else filter.SelectedItem = filter.Items.Cast<object>().FirstOrDefault(v => string.Equals(v.ToString(), selected, StringComparison.OrdinalIgnoreCase)) ?? allLabel;
             filter.SelectedIndexChanged += FilterChanged;
             filter.EndUpdate();
-            selected = filter.SelectedItem?.ToString() ?? "All";
+            selected = filter.SelectedItem?.ToString() ?? allLabel;
         }
+        if (productLayout) selected = filter.SelectedIndex <= 0 ? "All" : "category:" + selected;
         var items = grid.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is JsonObject).Select(row =>
-            new DirectoryItem(row.Index, string.Join(" ", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? "")),
-                filterValue?.Invoke((JsonObject)row.Tag!)));
+            new DirectoryItem(row.Index, string.Join(" ", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? "")) + " " + ((JsonObject)row.Tag!)["product_number"]?.ToString(),
+                productLayout ? "category:" + filterValue?.Invoke((JsonObject)row.Tag!) : filterValue?.Invoke((JsonObject)row.Tag!)));
         var result = DirectoryLogic.Select(items, needle, selected, page, pageSize);
         page = result.PageIndex;
         var shown = result.Indices.ToHashSet();
@@ -70,7 +106,29 @@ internal sealed class DirectoryPanel : TableLayoutPanel
         summary.Text = $"({grid.Rows.Count} items)";
         pageLabel.Text = result.MatchedCount == 0 ? "No matching items" : $"Showing {page * pageSize + 1}–{Math.Min((page + 1) * pageSize, result.MatchedCount)} of {result.MatchedCount}";
         previous.Enabled = page > 0; next.Enabled = page + 1 < result.PageCount;
+        if (productLayout) RenderPageNumbers(result.PageCount);
         VisibleRowsChanged?.Invoke();
+    }
+    private void RenderPageNumbers(int count)
+    {
+        foreach (Control control in pageNumbers.Controls.Cast<Control>().ToArray()) control.Dispose();
+        pageNumbers.Controls.Clear();
+        var visible = new SortedSet<int> { 0, count - 1, page };
+        if (page > 0) visible.Add(page - 1);
+        if (page + 1 < count) visible.Add(page + 1);
+        int previousPage = -1;
+        foreach (var index in visible)
+        {
+            if (index - previousPage > 1)
+            {
+                var dots = new Label { Text = "…", AutoSize = true, Padding = new Padding(0, 8, 0, 0), Tag = "muted" };
+                AdminTheme.Apply(dots); pageNumbers.Controls.Add(dots);
+            }
+            var button = new Button { Text = (index + 1).ToString(), AutoSize = true, AccessibleName = $"Page {index + 1}", Tag = index == page ? "primary" : null };
+            button.Click += (_, _) => { page = index; RefreshRows(); };
+            AdminTheme.Apply(button); pageNumbers.Controls.Add(button);
+            previousPage = index;
+        }
     }
     public bool SelectFilter(string value)
     {

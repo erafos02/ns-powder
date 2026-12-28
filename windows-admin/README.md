@@ -109,7 +109,13 @@ If the authenticator is lost, enter the URL, public anon key, administrator emai
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-- **Products:** create, edit, hide, or delete products. Products referenced by orders cannot be deleted; hide them instead. Enter prices using a period for decimals. Image URLs must be accessible to storefront visitors.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6d4a19a75b1cccdb383a9287370482882d1dfb1ae8729b93464da4ec0e49f0f8 -->
+
+- **Products:** apply `supabase/migrations/20261227000010_product_images_and_numbers.sql` once after earlier migrations, then rebuild the admin app. Create, edit, hide, or delete products. Products referenced by orders cannot be deleted; hide them instead. Product Number is optional, accepts up to 80 characters, and is visible only to store administrators. Enter prices using a period for decimals. Choose an image to upload a JPG, PNG, or WebP file of up to 10 MB and 16 megapixels. A square 1200 × 1200 px image is recommended; the website fits the image without cropping. Existing image URLs remain unchanged unless the image is replaced or removed. Uploaded images are public and remain in Storage after replacement or deletion; remove unused files in the Supabase dashboard only after checking they are not in use.
+
+<!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:0a515b0b88b344998718f9c38a5ae9230f2689a699f99e818d01f3ecac4e63eb -->

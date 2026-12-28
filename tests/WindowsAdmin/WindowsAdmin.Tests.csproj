@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../windows-admin/ProductImage.cs" Link="ProductImage.cs" />
+    <Compile Include="../../windows-admin/ProductService.cs" Link="ProductService.cs" />
     <Compile Include="../../windows-admin/AdminSearch.cs" Link="AdminSearch.cs" />
     <Compile Include="../../windows-admin/IdleDraft.cs" Link="IdleDraft.cs" />
     <Compile Include="../../windows-admin/IdleSession.cs" Link="IdleSession.cs" />
