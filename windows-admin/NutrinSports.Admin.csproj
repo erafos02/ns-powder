@@ -16,5 +16,6 @@
     <EmbeddedResource Include="../assets/admin-signin-hero.png" LogicalName="NutrinSports.Admin.SignInHero.png" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
   </ItemGroup>
 </Project>

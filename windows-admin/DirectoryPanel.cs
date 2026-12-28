@@ -5,7 +5,7 @@ namespace NutrinSports.Admin;
 // A directory only displays records already loaded through the authenticated client.
 internal sealed class DirectoryPanel : TableLayoutPanel
 {
-    private const int PageSize = 8;
+    private readonly int pageSize;
     private readonly DataGridView grid;
     private readonly TextBox search = new() { Width = 265 };
     private readonly ComboBox filter = new() { Width = 145, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -15,11 +15,13 @@ internal sealed class DirectoryPanel : TableLayoutPanel
     private readonly Button next = new() { Text = "Next ›", AutoSize = true };
     private readonly Func<JsonObject, string?>? filterValue;
     private int page;
+    public event Action? VisibleRowsChanged;
 
-    public DirectoryPanel(string title, DataGridView grid, FlowLayoutPanel actions, Func<JsonObject, string?>? filterValue = null)
+    public DirectoryPanel(string title, DataGridView grid, FlowLayoutPanel actions, Func<JsonObject, string?>? filterValue = null, int pageSize = 10)
     {
         this.grid = grid;
         this.filterValue = filterValue;
+        this.pageSize = pageSize;
         Dock = DockStyle.Fill; Padding = new Padding(12); Tag = "card"; RowCount = 5; ColumnCount = 1;
         RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
         RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.Percent, 100)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -60,14 +62,34 @@ internal sealed class DirectoryPanel : TableLayoutPanel
         var items = grid.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is JsonObject).Select(row =>
             new DirectoryItem(row.Index, string.Join(" ", row.Cells.Cast<DataGridViewCell>().Select(c => c.Value?.ToString() ?? "")),
                 filterValue?.Invoke((JsonObject)row.Tag!)));
-        var result = DirectoryLogic.Select(items, needle, selected, page, PageSize);
+        var result = DirectoryLogic.Select(items, needle, selected, page, pageSize);
         page = result.PageIndex;
         var shown = result.Indices.ToHashSet();
         grid.CurrentCell = null;
         foreach (DataGridViewRow row in grid.Rows) row.Visible = shown.Contains(row.Index);
         summary.Text = $"({grid.Rows.Count} items)";
-        pageLabel.Text = result.MatchedCount == 0 ? "No matching items" : $"Showing {page * PageSize + 1}–{Math.Min((page + 1) * PageSize, result.MatchedCount)} of {result.MatchedCount}";
+        pageLabel.Text = result.MatchedCount == 0 ? "No matching items" : $"Showing {page * pageSize + 1}–{Math.Min((page + 1) * pageSize, result.MatchedCount)} of {result.MatchedCount}";
         previous.Enabled = page > 0; next.Enabled = page + 1 < result.PageCount;
+        VisibleRowsChanged?.Invoke();
+    }
+    public bool SelectFilter(string value)
+    {
+        var option = filter.Items.Cast<object>().FirstOrDefault(item => string.Equals(item.ToString(), value, StringComparison.OrdinalIgnoreCase));
+        if (option is null) return false;
+        search.Clear(); filter.SelectedItem = option; return true;
+    }
+    public bool RevealRecord(Guid id)
+    {
+        search.Clear();
+        if (filterValue is not null) filter.SelectedIndex = 0;
+        var row = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(candidate => candidate.Tag is JsonObject item && item["id"]?.ToString() == id.ToString());
+        if (row is null) return false;
+        page = row.Index / pageSize;
+        RefreshRows();
+        grid.ClearSelection(); row.Selected = true;
+        var cell = row.Cells.Cast<DataGridViewCell>().FirstOrDefault(c => c.OwningColumn?.Visible == true);
+        if (cell is not null) grid.CurrentCell = cell;
+        return true;
     }
     private void FilterChanged(object? sender, EventArgs e) { page = 0; RefreshRows(); }
 }

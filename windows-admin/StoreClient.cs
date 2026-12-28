@@ -78,6 +78,15 @@ internal sealed class StoreClient : IDisposable
             throw new InvalidOperationException("This account is not a store administrator. Check the setup instructions.");
     }
 
+    public Task<JsonNode?> ChangePassword(string password)
+    {
+        if (!PasswordPolicy.IsValid(password)) throw new ArgumentException("Password must be at least 12 characters and include an uppercase letter, number and symbol.");
+        return Request("/auth/v1/user", HttpMethod.Put, new { password });
+    }
+
+    public Task<JsonNode?> RevokeOtherSessions() => Request("/auth/v1/logout?scope=others", HttpMethod.Post);
+    public Task<JsonNode?> SignOutCurrent() => Request("/auth/v1/logout?scope=local", HttpMethod.Post);
+
     public async Task<List<JsonObject>> GetFactors()
     {
         var user = await Request("/auth/v1/user", HttpMethod.Get) as JsonObject
@@ -133,6 +142,12 @@ internal sealed class StoreClient : IDisposable
     {
         await EnsureSession();
         return await Send(path, method, body, true, returnRepresentation);
+    }
+
+    public string PublicImageUrl(string bucket, string objectName)
+    {
+        if (bucket is not ("slides" or "categories") || string.IsNullOrWhiteSpace(objectName)) throw new ArgumentException("Invalid image.");
+        return url + "/storage/v1/object/public/" + bucket + "/" + Uri.EscapeDataString(objectName);
     }
 
     public Task<string> UploadSlide(string filePath) => UploadImage(filePath, "slides");

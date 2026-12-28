@@ -150,7 +150,25 @@ If the authenticator is lost, enter the URL, public anon key, administrator emai
 
 - **Contact methods:** run `supabase/migrations/20261227000007_contact_methods.sql` once after the store admin migration, then deploy the website and rebuild the admin app. In **Contact methods**, add, edit, hide, reorder, or delete cards. Set the icon, heading, description, contact detail, optional badge and note, button text, and an HTTPS or `mailto:` link. For WhatsApp use `https://wa.me/` followed by the full number; for email use `mailto:` followed by the address. Add real contact information before making cards visible. The intro and FAQ text remains editable under **Page content**.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:444019ec9cd94eebf664686cad595b574d620fb48d83ee8f80179bae0e01a701 -->
+
 - **Website files:** choose the local repository folder, select a file, edit and save. Open folder gives access to assets and other files. Review changes and deploy the website through your hosting provider for them to appear online.
+
+- **Stock and drag ordering:** apply `supabase/migrations/20261227000009_admin_stock_and_reorder.sql` once after the previous migrations, then rebuild the admin application. Products may have a non-negative stock quantity or an empty, unrecorded value. Stock is visible to authenticated users for visible products and editable only by store administrators. Recording stock does not reduce quantities or restrict checkout. Drag a row's handle above or below another row in Categories, Slides, Page content, or Contact methods to save the order. Image previews support JPG, PNG, and WebP up to 10 MB and 16 million pixels; larger images may be uploaded but cannot be previewed.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d2418091912e889f0cab8f7b5a81a3cde25bb40da5c7d725e35650beec695897 -->
+
+- **Security settings:** administrators can update their own password and sign out their other sessions. The app requires a minimum of 12 characters, an uppercase letter, a number, and a symbol when changing a password; configure any account-wide password policy in Supabase Auth. The app attempts to update the encrypted saved sign-in after a password change. Revoked sessions' existing access tokens can remain valid until expiration. Auto-logout after 30 minutes without app input is enabled by default and can be changed for this Windows account. Unsaved website edits are retained in memory until the same account signs back in; they are lost if the app is closed after confirming discard. A failed network logout still signs out locally, but the server session may remain active until expiry.
+
+- **Search and new orders:** the header searches products, categories, slides, orders, About/Contact content, and contact methods. Results are limited to 100. The new-order count refreshes every minute while the app is idle and whenever orders are refreshed.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
