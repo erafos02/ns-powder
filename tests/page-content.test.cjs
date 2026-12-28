@@ -11,7 +11,7 @@ class Element {
 async function render(pageName, result) {
   const page = new Element('main'), status = new Element('p'), container = new Element('div');
   page.dataset.contentPage = pageName;
-  page.querySelector = selector => selector === '.page-content-status' ? status : container;
+  page.querySelector = selector => selector === '.page-content-status' ? status : selector === '.page-content-blocks' ? container : null;
   let requested;
   const context = {
     document: { querySelector: () => page, createElement: tag => new Element(tag) },
@@ -53,4 +53,16 @@ test('loads all content pages in order', async () => {
   assert.equal(view.container.children.length, 101);
   assert.equal(view.container.children[100].children[0].textContent, 'Heading 100');
   assert.match(view.requested, /offset=100/);
+});
+
+
+test('contact methods remain between the intro and other content', async () => {
+  const page = new Element('main'), status = new Element('p'), container = new Element('div'), methods = new Element('section');
+  page.dataset.contentPage = 'contact';
+  page.querySelector = selector => ({ '.page-content-status': status, '.page-content-blocks': container, '.contact-methods': methods })[selector];
+  const context = { document: { querySelector: () => page, createElement: tag => new Element(tag) }, supabaseRequest: async () => [{ kind: 'intro', title: 'Hello', body: 'Intro' }, { kind: 'faq', title: 'Question', body: 'Answer' }] };
+  await vm.runInNewContext(fs.readFileSync('page-content.js', 'utf8'), context);
+  assert.equal(container.children[0].className, 'content-block content-block--intro');
+  assert.equal(container.children[1], methods);
+  assert.equal(container.children[2].tag, 'details');
 });

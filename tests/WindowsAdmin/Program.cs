@@ -95,6 +95,30 @@ using (var admin = new StoreClient("https://example.supabase.co", "public-key", 
     try { await PageContentService.Delete(admin, id, "about"); throw new Exception("A missing row was treated as deleted."); }
     catch (InvalidOperationException ex) when (ex.Message.Contains("not deleted")) { }
 }
+var methodsHandler = new FakeHandler();
+using (var admin = new StoreClient("https://example.supabase.co", "public-key", methodsHandler))
+{
+    await admin.Login("admin@example.com", "password");
+    var id = Guid.Parse("12345678-1234-4123-8123-123456789012");
+    var input = new ContactMethodInput("email", "Email", "Get in touch", "a@example.test", "", "", "Send email", "mailto:a@example.test", "5", true);
+    Check((await ContactMethodService.Load(admin)).Count == 1, "Contact methods must load.");
+    await ContactMethodService.Save(admin, null, input);
+    await ContactMethodService.Save(admin, id, input with { Title = "Support" });
+    await ContactMethodService.Delete(admin, id);
+    Check(methodsHandler.MethodRequests[1].Method == HttpMethod.Post, "Contact method must be inserted.");
+    var payload = JsonNode.Parse(methodsHandler.MethodRequests[1].Body!)!;
+    Check(payload["link_url"]!.ToString() == "mailto:a@example.test" && payload["active"]!.ToString() == "true", "Contact link and visibility must be saved.");
+    Check(methodsHandler.MethodRequests[2].Method == HttpMethod.Patch && methodsHandler.MethodRequests[2].Path.Contains($"id=eq.{id}"), "Contact edits must target the selected entry.");
+    Check(methodsHandler.MethodRequests[3].Method == HttpMethod.Delete && methodsHandler.MethodRequests[3].Path.Contains($"id=eq.{id}"), "Contact deletion must target the selected entry.");
+    foreach (var link in new[] { "javascript:alert(1)", "http://example.test", "https://name:pass@example.test", "mailto:a@example.test?subject=x", "mailto:a%0ab@example.test" })
+    {
+        try { await ContactMethodService.Save(admin, null, input with { Url = link }); throw new Exception("Unsafe link accepted."); }
+        catch (ArgumentException) { }
+    }
+    methodsHandler.EmptyContentResult = true;
+    try { await ContactMethodService.Delete(admin, id); throw new Exception("A missing contact was treated as deleted."); }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("not deleted")) { }
+}
 try { using var client = new StoreClient("http://example.com", "public-key"); throw new Exception("HTTP URL was accepted."); }
 catch (ArgumentException) { }
 Console.WriteLine("Windows admin client checks passed.");
@@ -103,6 +127,7 @@ sealed class FakeHandler : HttpMessageHandler
 {
     public bool Admin = true, RejectLogin, Disposed, EmptyContentResult;
     public List<(string Path, HttpMethod Method, string? Body)> ContentRequests = [];
+    public List<(string Path, HttpMethod Method, string? Body)> MethodRequests = [];
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
     public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -131,6 +156,11 @@ sealed class FakeHandler : HttpMessageHandler
             else if (path.StartsWith("/rest/v1/page_content"))
             {
                 ContentRequests.Add((path, request.Method, request.Content?.ReadAsStringAsync().GetAwaiter().GetResult()));
+                content = EmptyContentResult ? "[]" : "[{\"id\":\"12345678-1234-4123-8123-123456789012\"}]";
+            }
+            else if (path.StartsWith("/rest/v1/contact_methods"))
+            {
+                MethodRequests.Add((path, request.Method, request.Content?.ReadAsStringAsync().GetAwaiter().GetResult()));
                 content = EmptyContentResult ? "[]" : "[{\"id\":\"12345678-1234-4123-8123-123456789012\"}]";
             }
             else if (path.Contains("products"))

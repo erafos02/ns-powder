@@ -60,12 +60,20 @@ internal sealed class AdminForm : Form
     private readonly FlowLayoutPanel contentEdit = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
     private Guid? contentId;
     private bool contentBusy, contentLoaded;
+    private readonly TabPage methodsTab = new("Contact methods");
+    private readonly DataGridView methodRows = Grid("Heading", "Type", "Order", "Visible");
+    private readonly ComboBox methodKind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox methodTitle = new(), methodDescription = new(), methodValue = new(), methodBadge = new(), methodNote = new(), methodAction = new(), methodUrl = new(), methodOrder = new();
+    private readonly CheckBox methodActive = new() { Text = "Visible on website", AutoSize = true };
+    private readonly FlowLayoutPanel methodEdit = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
+    private Guid? methodId;
+    private bool methodsBusy, methodsLoaded;
     private readonly TextBox folder = new() { Width = 480, ReadOnly = true };
     private readonly ComboBox file = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
-    private static readonly string[] SiteFiles = ["index.html", "about.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "page-content.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
+    private static readonly string[] SiteFiles = ["index.html", "about.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "page-content.js", "contact-methods.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
 
     public AdminForm()
     {
@@ -99,8 +107,12 @@ internal sealed class AdminForm : Form
         bar.Controls.Add(Logo(165, 75));
         bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
         bar.Controls.Add(notice);
-        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(WebsiteTab());
-        tabs.SelectedIndexChanged += async (_, _) => { if (client is not null && tabs.SelectedTab == contentTab && !contentLoaded) await Run(LoadPageContent); };
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.SelectedIndexChanged += async (_, _) => {
+            if (client is null) return;
+            if (tabs.SelectedTab == contentTab && !contentLoaded) await Run(LoadPageContent);
+            if (tabs.SelectedTab == methodsTab && !methodsLoaded) await Run(LoadContactMethods);
+        };
         workspace.Controls.Add(bar, 0, 0); workspace.Controls.Add(tabs, 0, 1);
         Controls.Add(workspace); Controls.Add(loginScreen);
         AdminTheme.Apply(this);
@@ -144,7 +156,7 @@ internal sealed class AdminForm : Form
         try
         {
             var next = await AdminLogin.Authenticate(url.Text, key.Text, email.Text, password.Text);
-            client?.Dispose(); client = next; password.Clear(); contentLoaded = false;
+            client?.Dispose(); client = next; password.Clear(); contentLoaded = false; methodsLoaded = false;
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
@@ -558,6 +570,74 @@ internal sealed class AdminForm : Form
             await PageContentService.Delete(client!, contentId.Value, page);
             await LoadPageContent();
         }
+        finally { tabs.Enabled = true; }
+    }
+
+    private TabPage ContactMethodsTab()
+    {
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadContactMethods)));
+        controls.Controls.Add(Button("New contact method", (_, _) => { if (!methodsBusy) { methodRows.ClearSelection(); ClearContactMethod(); } }));
+        left.Controls.Add(controls, 0, 0); left.Controls.Add(methodRows, 0, 1);
+        methodKind.Items.AddRange(["whatsapp", "instagram", "email", "other"]); methodKind.SelectedIndex = 0;
+        Field(methodEdit, "Icon type", methodKind); Field(methodEdit, "Heading (max 100)", methodTitle);
+        Field(methodEdit, "Description (max 300)", methodDescription); Field(methodEdit, "Contact detail (max 150)", methodValue);
+        Field(methodEdit, "Badge (optional, max 60)", methodBadge); Field(methodEdit, "Note (optional, max 200)", methodNote);
+        Field(methodEdit, "Button label (max 60)", methodAction); Field(methodEdit, "HTTPS link or mailto: address", methodUrl);
+        Field(methodEdit, "Display order (lowest first)", methodOrder); methodEdit.Controls.Add(methodActive);
+        methodEdit.Controls.Add(new Label { Text = "For WhatsApp, use https://wa.me/ followed by the full number. For email, use mailto: followed by the address.", Width = 300, Height = 75 });
+        methodEdit.Controls.Add(Button("Save contact method", async (_, _) => await Run(SaveContactMethod)));
+        methodEdit.Controls.Add(Button("Delete contact method", async (_, _) => await Run(DeleteContactMethod)));
+        methodRows.SelectionChanged += (_, _) => SelectContactMethod();
+        split.Panel1.Controls.Add(left); split.Panel2.Controls.Add(methodEdit); methodsTab.Controls.Add(split);
+        ClearContactMethod(); return methodsTab;
+    }
+    private void ClearContactMethod()
+    {
+        methodId = null; methodTitle.Clear(); methodDescription.Clear(); methodValue.Clear(); methodBadge.Clear(); methodNote.Clear(); methodAction.Clear(); methodUrl.Clear(); methodOrder.Text = "0"; methodKind.SelectedIndex = 0; methodActive.Checked = false;
+    }
+    private async Task LoadContactMethods()
+    {
+        if (methodsBusy) return;
+        methodsBusy = true; methodsLoaded = false; methodRows.Enabled = methodEdit.Enabled = false;
+        methodRows.Rows.Clear(); ClearContactMethod();
+        try
+        {
+            var rows = await ContactMethodService.Load(client!);
+            foreach (var item in rows)
+            {
+                int index = methodRows.Rows.Add(item["title"]?.ToString() ?? "", item["kind"]?.ToString() ?? "", item["sort_order"]?.ToString() ?? "", item["active"]?.ToString() ?? "");
+                methodRows.Rows[index].Tag = item;
+            }
+            methodRows.ClearSelection(); ClearContactMethod(); methodsLoaded = true;
+        }
+        finally { methodsBusy = false; methodRows.Enabled = methodEdit.Enabled = true; }
+    }
+    private void SelectContactMethod()
+    {
+        if (methodsBusy || methodRows.SelectedRows.Count != 1 || methodRows.SelectedRows[0].Tag is not JsonObject item) return;
+        methodId = Guid.Parse(item["id"]!.ToString()); methodKind.SelectedItem = item["kind"]?.ToString();
+        methodTitle.Text = item["title"]?.ToString(); methodDescription.Text = item["description"]?.ToString(); methodValue.Text = item["contact_value"]?.ToString();
+        methodBadge.Text = item["badge"]?.ToString(); methodNote.Text = item["note"]?.ToString(); methodAction.Text = item["action_label"]?.ToString();
+        methodUrl.Text = item["link_url"]?.ToString(); methodOrder.Text = item["sort_order"]?.ToString(); methodActive.Checked = (bool?)item["active"] ?? false;
+    }
+    private async Task SaveContactMethod()
+    {
+        var kind = methodKind.SelectedItem?.ToString() ?? throw new InvalidOperationException("Choose a contact type.");
+        var input = new ContactMethodInput(kind, methodTitle.Text, methodDescription.Text, methodValue.Text, methodBadge.Text, methodNote.Text, methodAction.Text, methodUrl.Text, methodOrder.Text, methodActive.Checked);
+        tabs.Enabled = false;
+        try { await ContactMethodService.Save(client!, methodId, input); await LoadContactMethods(); }
+        finally { tabs.Enabled = true; }
+    }
+    private async Task DeleteContactMethod()
+    {
+        if (!methodId.HasValue) throw new InvalidOperationException("Select a contact method first.");
+        if (MessageBox.Show(this, "Delete this contact method?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        tabs.Enabled = false;
+        try { await ContactMethodService.Delete(client!, methodId.Value); await LoadContactMethods(); }
         finally { tabs.Enabled = true; }
     }
 
