@@ -14,7 +14,7 @@ using (var client = new StoreClient("https://example.supabase.co", "public-key",
     var rows = await client.GetAll("products", "select=*&order=id.asc");
     Check(rows.Count == 101, "Pagination must return both pages.");
     Check(handler.PageRequests == 2, "Expected two page requests.");
-    Check(handler.AuthenticatedRequests == 3, "Expected bearer token on admin check and product requests.");
+    Check(handler.AuthenticatedRequests == 5, "Expected bearer token on factor, policy, admin and product requests.");
     Check(handler.RefreshRequests == 1, "Session refresh should happen once after expiry.");
     var image = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".jpg");
     try
@@ -44,7 +44,46 @@ try
 catch (ArgumentException) { Check(!factoryCalled, "Incomplete details should not start a session."); }
 var loginHandler = new FakeHandler();
 using (var signedIn = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, loginHandler)))
-    Check(loginHandler.AuthenticatedRequests == 1, "Administrator check must complete before returning a session.");
+    Check(loginHandler.AuthenticatedRequests == 3, "Factor, policy and administrator checks must complete before returning a session.");
+var mfaRequired = new FakeHandler { VerifiedMfa = true };
+try
+{
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, mfaRequired));
+    throw new Exception("A missing second factor was accepted.");
+}
+catch (InvalidOperationException ex) when (ex.Message.Contains("verification is required"))
+{ Check(!mfaRequired.AdminChecked && mfaRequired.Disposed, "Missing 2FA must not grant an admin session."); }
+var mfaInvalid = new FakeHandler { VerifiedMfa = true, RejectMfa = true };
+try
+{
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true,
+        (u, k) => new StoreClient(u, k, mfaInvalid), () => Task.FromResult<string?>("123456"));
+    throw new Exception("An invalid second factor was accepted.");
+}
+catch (InvalidOperationException ex) when (ex.Message.Contains("Request failed"))
+{ Check(!mfaInvalid.AdminChecked && mfaInvalid.Disposed, "Invalid 2FA must not grant an admin session."); }
+var mfaValid = new FakeHandler { VerifiedMfa = true };
+using (var signedInMfa = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true,
+    (u, k) => new StoreClient(u, k, mfaValid), () => Task.FromResult<string?>("123456")))
+    Check(signedInMfa.HasVerifiedAuthenticator && mfaValid.AdminChecked && mfaValid.MfaVerified, "Valid 2FA must precede the admin check.");
+var enrollment = new FakeHandler();
+using (var admin = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, enrollment)))
+{
+    var setup = await admin.EnrollTotp();
+    Check(setup.Secret == "setup-secret" && enrollment.EnrollmentRequested, "Authenticator setup must return the provider's setup key.");
+    try { await admin.VerifyFactor(setup.Id, "123"); throw new Exception("Short authenticator code was accepted."); }
+    catch (ArgumentException) { Check(!enrollment.MfaVerified, "Invalid codes must not reach the provider."); }
+    await admin.VerifyFactor(setup.Id, "123456");
+    Check(admin.HasVerifiedAuthenticator && enrollment.MfaVerified, "Successful enrollment must establish the verified session.");
+}
+var missingPolicy = new FakeHandler { PolicyReady = false };
+try
+{
+    await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true, (u, k) => new StoreClient(u, k, missingPolicy));
+    throw new Exception("Sign-in without the MFA policy was accepted.");
+}
+catch (InvalidOperationException ex) when (ex.Message.Contains("2FA policy"))
+{ Check(!missingPolicy.AdminChecked && missingPolicy.Disposed, "Missing database policy must block the workspace."); }
 var rejectedHandler = new FakeHandler { Admin = false };
 try
 {
@@ -170,7 +209,7 @@ sealed class FakeProtector : ICredentialProtector
 
 sealed class FakeHandler : HttpMessageHandler
 {
-    public bool Admin = true, RejectLogin, Disposed, EmptyContentResult;
+    public bool Admin = true, PolicyReady = true, RejectLogin, Disposed, EmptyContentResult, VerifiedMfa, RejectMfa, MfaVerified, AdminChecked, EnrollmentRequested;
     public List<(string Path, HttpMethod Method, string? Body)> ContentRequests = [];
     public List<(string Path, HttpMethod Method, string? Body)> MethodRequests = [];
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
@@ -185,9 +224,18 @@ sealed class FakeHandler : HttpMessageHandler
         else if (path.Contains("grant_type=refresh_token")) { RefreshRequests++; content = "{\"access_token\":\"renewed\",\"refresh_token\":\"refresh2\",\"expires_in\":3600}"; }
         else
         {
-            if (request.Headers.Authorization?.Scheme != "Bearer" || request.Headers.Authorization.Parameter != "renewed") throw new Exception("Missing user bearer token.");
+            if (request.Headers.Authorization?.Scheme != "Bearer" || request.Headers.Authorization.Parameter is not ("renewed" or "mfa")) throw new Exception("Missing user bearer token.");
             AuthenticatedRequests++;
-            if (path.Contains("is_store_admin")) content = Admin ? "true" : "false";
+            if (path == "/auth/v1/user") content = VerifiedMfa ? "{\"factors\":[{\"id\":\"12345678-1234-4123-8123-123456789012\",\"status\":\"verified\",\"factor_type\":\"totp\"}]}" : "{\"factors\":[]}";
+            else if (path == "/auth/v1/factors" && request.Method == HttpMethod.Post) { EnrollmentRequested = true; content = "{\"id\":\"12345678-1234-4123-8123-123456789012\",\"totp\":{\"secret\":\"setup-secret\"}}"; }
+            else if (path.EndsWith("/challenge")) content = "{\"id\":\"challenge\"}";
+            else if (path.EndsWith("/verify"))
+            {
+                if (RejectMfa) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+                MfaVerified = true; content = "{\"access_token\":\"mfa\",\"refresh_token\":\"refresh2\",\"expires_in\":3600}";
+            }
+            else if (path.Contains("admin_mfa_policy_ready")) content = PolicyReady ? "true" : "false";
+            else if (path.Contains("is_store_admin")) { AdminChecked = true; content = Admin ? "true" : "false"; }
             else if (path.StartsWith("/storage/v1/object/slides/"))
             {
                 if (request.Method != HttpMethod.Post || request.Content?.Headers.ContentType?.MediaType != "image/jpeg") throw new Exception("Incorrect upload request.");

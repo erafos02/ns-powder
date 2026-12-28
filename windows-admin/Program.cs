@@ -25,6 +25,7 @@ internal sealed class AdminForm : Form
     private readonly Button login = new() { Text = "Sign in", AutoSize = true, Enabled = false };
     private readonly CheckBox encryptSignIn = new() { Text = "Encrypt and save sign-in on this Windows account", AutoSize = true, MaximumSize = new Size(360, 0) };
     private readonly Button forgetSignIn = new() { Text = "Forget saved sign-in", AutoSize = true };
+    private readonly Button recoverMfa = new() { Text = "Lost authenticator? Recover by email", AutoSize = true };
     private readonly CredentialStore credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "sign-in.dat"), new WindowsCredentialProtector());
     private byte[]? protectedSignIn;
     private readonly Label notice = new() { AutoSize = true, MaximumSize = new Size(500, 0), Tag = "muted" };
@@ -82,7 +83,7 @@ internal sealed class AdminForm : Form
     public AdminForm()
     {
         Text = "NutrinSports administration";
-        Width = 1250; Height = 850; MinimumSize = new Size(850, 600);
+        Width = 1250; Height = 850; MinimumSize = new Size(850, 600); WindowState = FormWindowState.Maximized;
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10F);
         using (var stream = typeof(AdminForm).Assembly.GetManifestResourceStream("NutrinSports.Admin.Logo.png")
@@ -100,7 +101,7 @@ internal sealed class AdminForm : Form
         card.Controls.Add(encryptSignIn);
         login.Text = "SIGN IN  →"; login.AutoSize = false; login.Width = 360; login.Height = 44; login.Tag = "primary";
         login.Margin = new Padding(3, 12, 3, 5);
-        card.Controls.Add(login); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
+        card.Controls.Add(login); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
         loginScreen.Controls.Add(card);
         void CenterCard() => card.Location = new Point(Math.Max(24, (loginScreen.ClientSize.Width - card.Width) / 2), Math.Max(24, (loginScreen.ClientSize.Height - card.Height) / 2));
         loginScreen.Resize += (_, _) => CenterCard();
@@ -112,7 +113,7 @@ internal sealed class AdminForm : Form
         bar.Controls.Add(Logo(165, 75));
         bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
         bar.Controls.Add(notice);
-        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab());
+        tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab()); tabs.TabPages.Add(SecurityTab());
         tabs.SelectedIndexChanged += async (_, _) => {
             if (client is null) return;
             if (tabs.SelectedTab == contentTab && !contentLoaded) await Run(LoadPageContent);
@@ -128,6 +129,7 @@ internal sealed class AdminForm : Form
         encryptSignIn.CheckedChanged += (_, _) => login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
         url.Click += (_, _) => RestoreSignIn();
         forgetSignIn.Click += (_, _) => ForgetSignIn();
+        recoverMfa.Click += async (_, _) => await RecoverAuthenticator();
         FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
         FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); };
     }
@@ -166,13 +168,14 @@ internal sealed class AdminForm : Form
             return;
         }
         login.Enabled = false;
-        encryptSignIn.Enabled = forgetSignIn.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
+        encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
         loginNotice.Text = "Signing in…";
         try
         {
             var snapshot = protectedSignIn;
             var details = credentialStore.Unprotect(snapshot);
-            var next = await AdminLogin.Authenticate(details.Url, details.Key, details.Email, details.Password, encryptSignIn.Checked);
+            var next = await AdminLogin.Authenticate(details.Url, details.Key, details.Email, details.Password, encryptSignIn.Checked,
+                requestMfaCode: () => Task.FromResult(PromptCode("Authenticator verification", "Enter the six-digit code from Google Authenticator.")));
             try { credentialStore.Save(snapshot); }
             catch
             {
@@ -184,6 +187,8 @@ internal sealed class AdminForm : Form
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
             AcceptButton = null;
+            if (!client.HasVerifiedAuthenticator)
+                MessageBox.Show(this, "Google Authenticator is not enabled. Open Settings to set up two-factor authentication.", "Secure your account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             try { await Run(async () => { await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings(); }); }
             finally { tabs.Enabled = true; }
         }
@@ -193,7 +198,7 @@ internal sealed class AdminForm : Form
         }
         finally
         {
-            encryptSignIn.Enabled = forgetSignIn.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
+            encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
             login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
         }
     }
@@ -235,6 +240,80 @@ internal sealed class AdminForm : Form
             loginNotice.Text = "Saved sign-in removed.";
         }
         catch { loginNotice.Text = "Could not remove the saved sign-in. Check local storage and try again."; }
+    }
+
+    private string? PromptCode(string title, string message)
+    {
+        using var dialog = new Form { Text = title, Width = 520, Height = 300, MinimumSize = new Size(450, 250), StartPosition = FormStartPosition.CenterParent };
+        var content = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(20) };
+        content.Controls.Add(new Label { Text = message, Width = 440, AutoSize = true, MaximumSize = new Size(440, 0) });
+        var input = new TextBox { Width = 300, MaxLength = 10, Margin = new Padding(3, 12, 3, 12) };
+        content.Controls.Add(input);
+        var submit = new Button { Text = "Verify", DialogResult = DialogResult.OK, AutoSize = true, Tag = "primary" };
+        content.Controls.Add(submit);
+        dialog.Controls.Add(content); dialog.AcceptButton = submit; AdminTheme.Apply(dialog);
+        return dialog.ShowDialog(this) == DialogResult.OK ? input.Text.Trim() : null;
+    }
+
+    private TabPage SecurityTab()
+    {
+        var tab = new TabPage("Settings");
+        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24) };
+        panel.Controls.Add(new Label { Text = "TWO-FACTOR AUTHENTICATION", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 16F, FontStyle.Bold) });
+        panel.Controls.Add(new Label { Text = "Use Google Authenticator to protect admin sign-in.", AutoSize = true, Margin = new Padding(3, 12, 3, 12) });
+        panel.Controls.Add(Button("Enable Google Authenticator", async (_, _) => await Run(EnableAuthenticator)));
+        tab.Controls.Add(panel); return tab;
+    }
+
+    private async Task EnableAuthenticator()
+    {
+        if ((await client!.GetFactors()).Any(f => f["status"]?.ToString() == "verified"))
+            throw new InvalidOperationException("This account already has a verified second factor.");
+        var factor = await client.EnrollTotp();
+        while (true)
+        {
+            var code = PromptCode("Set up Google Authenticator", "In Google Authenticator, choose Enter a setup key. Account: NutrinSports. Key: " + factor.Secret + "\n\nEnter the six-digit code shown by the app.");
+            if (code is null)
+            {
+                await client.DeleteFactor(factor.Id);
+                return;
+            }
+            try
+            {
+                await client.VerifyFactor(factor.Id, code);
+                MessageBox.Show(this, "Google Authenticator is enabled for your account.", "2FA enabled", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Verification failed", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+    }
+
+    private async Task RecoverAuthenticator()
+    {
+        if (!encryptSignIn.Checked || protectedSignIn is null)
+        {
+            loginNotice.Text = "Enter your sign-in details and select encrypted local sign-in first.";
+            return;
+        }
+        encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = login.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
+        try
+        {
+            var details = credentialStore.Unprotect(protectedSignIn);
+            using var recoveryClient = new StoreClient(details.Url, details.Key);
+            loginNotice.Text = "Sending recovery code…";
+            await recoveryClient.RecoverMfa("send", details.Email.Trim(), details.Password);
+            var code = PromptCode("Recover authenticator", "Enter the one-time code sent to your administrator email address.");
+            if (code is null) { loginNotice.Text = "Recovery cancelled."; return; }
+            loginNotice.Text = "Verifying recovery code…";
+            await recoveryClient.RecoverMfa("verify", details.Email.Trim(), details.Password, code);
+            loginNotice.Text = "Authenticator removed. Sign in and enable it again in Settings.";
+        }
+        catch (Exception ex) { loginNotice.Text = ex.Message; }
+        finally
+        {
+            encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
+            login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+        }
     }
 
     private TabPage ProductsTab()
