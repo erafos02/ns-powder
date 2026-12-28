@@ -10,4 +10,7 @@
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <AssemblyName>NutrinSports.Admin</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../assets/nutrinsports-logo.png" LogicalName="NutrinSports.Admin.Logo.png" />
+  </ItemGroup>
 </Project>
