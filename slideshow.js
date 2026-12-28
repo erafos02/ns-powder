@@ -24,8 +24,8 @@
   const intervalMs = (settings?.interval_seconds || 6) * 1000;
   const container = hero.querySelector('.hero-slides');
   const controls = hero.querySelector('.hero-controls');
-  const index = hero.querySelector('.hero-index');
-  const pause = hero.querySelector('.hero-pause');
+  const count = hero.querySelector('.hero-count');
+  const dots = hero.querySelector('.hero-dots');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const base = window.SUPABASE_CONFIG.url.replace(/\/$/, '');
   const slides = entries.map((entry, i) => {
@@ -53,9 +53,17 @@
     container.append(slide);
     return slide;
   });
+  const markers = entries.map((entry, i) => {
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'hero-dot';
+    marker.setAttribute('aria-label', `Show slide ${i + 1}: ${entry.title}`);
+    marker.addEventListener('click', () => navigate(i));
+    dots.append(marker);
+    return marker;
+  });
   let current = 0;
   let playing = autoplayEnabled && !reducedMotion.matches;
-  pause.hidden = !autoplayEnabled;
   let hover = false;
   let timer;
   function show(next, announce = false) {
@@ -68,31 +76,32 @@
       slide.inert = !active;
       slide.setAttribute('aria-hidden', String(!active));
     });
-    index.setAttribute('aria-live', announce ? 'polite' : 'off');
-    hero.querySelector('.hero-count').textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
-    hero.querySelector('.hero-caption').textContent = `NEXT: ${entries[(current + 1) % entries.length].title}`;
-    hero.querySelector('.hero-progress i').style.width = `${(current + 1) / slides.length * 100}%`;
+    count.setAttribute('aria-live', announce ? 'polite' : 'off');
+    count.textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    markers.forEach((marker, i) => {
+      marker.classList.toggle('is-active', i === current);
+      marker.setAttribute('aria-current', String(i === current));
+    });
   }
   function schedule() {
     clearTimeout(timer);
     if (playing && !hover && !document.hidden && slides.length > 1) timer = setTimeout(() => { show(current + 1); schedule(); }, intervalMs);
   }
-  function playback() {
-    pause.textContent = playing ? 'Ⅱ' : '▶';
-    pause.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
+  function navigate(next) {
+    // A manual choice stops automatic movement for this visit.
+    playing = false;
+    show(next, true);
     schedule();
   }
-  hero.querySelector('.hero-prev').addEventListener('click', () => { show(current - 1, true); schedule(); });
-  hero.querySelector('.hero-next').addEventListener('click', () => { show(current + 1, true); schedule(); });
-  pause.addEventListener('click', () => { if (autoplayEnabled) { playing = !playing; playback(); } });
+  hero.querySelector('.hero-prev').addEventListener('click', () => navigate(current - 1));
+  hero.querySelector('.hero-next').addEventListener('click', () => navigate(current + 1));
   container.addEventListener('pointerover', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = true; schedule(); } });
   container.addEventListener('pointerout', event => { if (event.pointerType === 'mouse' && event.target.closest('a')) { hover = false; schedule(); } });
-  hero.addEventListener('focusin', event => { if (event.target.matches(':focus-visible') && playing) { playing = false; playback(); } });
+  hero.addEventListener('focusin', event => { if (event.target.matches(':focus-visible') && playing) { playing = false; schedule(); } });
   document.addEventListener('visibilitychange', schedule);
-  reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; playback(); } });
+  reducedMotion.addEventListener('change', event => { if (event.matches) { playing = false; schedule(); } });
   controls.hidden = slides.length < 2;
-  index.hidden = slides.length < 2;
   show(0);
   hero.hidden = false;
-  playback();
+  schedule();
 })();
