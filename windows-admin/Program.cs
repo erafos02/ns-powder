@@ -28,15 +28,35 @@ internal sealed class AdminForm : Form
     private readonly Button recoverMfa = new() { Text = "Lost authenticator? Recover by email", AutoSize = true };
     private readonly CredentialStore credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "sign-in.dat"), new WindowsCredentialProtector());
     private byte[]? protectedSignIn;
-    private readonly Label notice = new() { AutoSize = true, MaximumSize = new Size(500, 0), Tag = "muted" };
+    private readonly Label notice = new() { Width = 105, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
+    private readonly Label signedInUser = new() { Width = 145, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
     private readonly Panel loginScreen = new AuthBackdrop { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel workspace = new() { Dock = DockStyle.Fill, Visible = false };
     private Image? brandLogo, loginHero;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Enabled = false };
     private readonly Dictionary<DataGridView, DirectoryPanel> directories = new();
-    private readonly DataGridView products = Grid("Name", "Price", "Active");
-    private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new();
+    private DataGridView? draggingGrid;
+    private Guid? draggingItem;
+    private Point dragStart;
+    private bool signingOut, searching, changingContentPage, loadingOrderAlert;
+    private int runningOperations;
+    private readonly TextBox globalSearch = new() { Width = 145, PlaceholderText = "Search", Margin = new Padding(3, 14, 3, 3) };
+    private readonly Button orderAlert = new() { Text = "New orders: —", AutoSize = true, Enabled = false };
+    private readonly System.Windows.Forms.Timer orderAlertTimer = new() { Interval = 60_000 };
+    private readonly IdleActivityFilter idleActivity = new();
+    private readonly System.Windows.Forms.Timer idleTimer = new() { Interval = 10_000 };
+    private readonly CheckBox idleLogout = new() { Text = "Auto-logout idle sessions (30 minutes)", AutoSize = true };
+    private IdleDraft? idleDraft;
+    private readonly string idlePreferencePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "idle-logout.txt");
+    private readonly ImagePreviewLoader imageLoader = new();
+    private readonly Dictionary<PictureBox, CancellationTokenSource> editorPreviews = new();
+    private readonly Dictionary<DataGridView, CancellationTokenSource> listPreviews = new();
+    private readonly PictureBox categoryPreview = new() { Width = 300, Height = 120, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Category image preview" };
+    private readonly PictureBox slidePreview = new() { Width = 300, Height = 120, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Slide image preview" };
+    private readonly Bitmap blankThumbnail = new(1, 1);
+    private readonly DataGridView products = Grid("Name", "Price", "Status", "Stock");
+    private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new(), stock = new() { PlaceholderText = "Not recorded" };
     private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
     private Guid? productId;
     private readonly ComboBox productCategory = new() { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -135,10 +155,23 @@ internal sealed class AdminForm : Form
 
         workspace.RowCount = 2; workspace.ColumnCount = 1;
         workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize)); workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(24, 12, 24, 12), Tag = "card" };
-        bar.Controls.Add(Logo(165, 75));
-        bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Padding = new Padding(18, 22, 18, 0) });
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(20, 6, 20, 6), Tag = "card" };
+        bar.Controls.Add(Logo(115, 54));
+        bar.Controls.Add(new Label { Text = "ADMIN CONSOLE", AutoSize = true, Font = new Font("Segoe UI", 13F, FontStyle.Bold), Padding = new Padding(14, 14, 14, 0) });
         bar.Controls.Add(notice);
+        bar.Controls.Add(globalSearch);
+        var searchButton = Button("Search", async (_, _) => await Run(SearchAll)); searchButton.Margin = new Padding(3, 10, 3, 3);
+        bar.Controls.Add(searchButton);
+        globalSearch.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await Run(SearchAll); } };
+        orderAlert.Margin = new Padding(3, 10, 3, 3); bar.Controls.Add(orderAlert);
+        orderAlert.Click += async (_, _) => await Run(async () =>
+        {
+            orderSearch.Clear(); await LoadOrders(); tabs.SelectedIndex = 3;
+            if (!directories[orders].SelectFilter("new")) MessageBox.Show(this, "There are no new orders.", "Orders", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        });
+        bar.Controls.Add(signedInUser);
+        var signOutButton = Button("Sign out", async (_, _) => await SignOut()); signOutButton.Margin = new Padding(3, 10, 3, 3);
+        bar.Controls.Add(signOutButton);
         tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab()); tabs.TabPages.Add(SecurityTab());
         tabs.SelectedIndexChanged += async (_, _) => {
             if (client is null) return;
@@ -157,8 +190,24 @@ internal sealed class AdminForm : Form
         url.Click += (_, _) => RestoreSignIn();
         forgetSignIn.Click += (_, _) => ForgetSignIn();
         recoverMfa.Click += async (_, _) => await RecoverAuthenticator();
-        FormClosing += (_, e) => { if (editorDirty && !ConfirmDiscard()) e.Cancel = true; };
-        FormClosed += (_, _) => { client?.Dispose(); brandLogo?.Dispose(); loginHero?.Dispose(); };
+        FormClosing += (_, e) => { if ((editorDirty || idleDraft is not null) && !ConfirmDiscard()) e.Cancel = true; };
+        Application.AddMessageFilter(idleActivity);
+        idleTimer.Tick += async (_, _) =>
+        {
+            if (client is not null && !signingOut && IdleSessionPolicy.IsExpired(idleLogout.Checked, idleActivity.LastActivity, Environment.TickCount64))
+                await SignOut(idle: true);
+        };
+        idleTimer.Start();
+        orderAlertTimer.Tick += async (_, _) => { if (client is not null && runningOperations == 0 && !signingOut) await RefreshOrderAlert(); };
+        orderAlertTimer.Start();
+        FormClosed += (_, _) =>
+        {
+            foreach (var request in editorPreviews.Values) request.Cancel();
+            foreach (var grid in listPreviews.Keys.ToArray()) ClearThumbnails(grid);
+            categoryPreview.Image?.Dispose(); slidePreview.Image?.Dispose(); blankThumbnail.Dispose();
+            idleTimer.Stop(); idleTimer.Dispose(); orderAlertTimer.Stop(); orderAlertTimer.Dispose(); Application.RemoveMessageFilter(idleActivity);
+            imageLoader.Dispose(); client?.Dispose(); brandLogo?.Dispose(); loginHero?.Dispose();
+        };
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
@@ -209,6 +258,107 @@ internal sealed class AdminForm : Form
             if (grid.Columns[e.ColumnIndex].Name == "delete_action") await Run(delete);
         };
     }
+    private void AddThumbnails(DataGridView grid, DirectoryPanel directory, string bucket)
+    {
+        var column = new DataGridViewImageColumn { Name = "preview_image", HeaderText = "Image", ImageLayout = DataGridViewImageCellLayout.Zoom, FillWeight = 45 };
+        column.DefaultCellStyle.NullValue = blankThumbnail;
+        grid.Columns.Add(column); column.DisplayIndex = 0;
+        directory.VisibleRowsChanged += () => RefreshThumbnails(grid, bucket);
+    }
+    private void ClearThumbnails(DataGridView grid)
+    {
+        if (listPreviews.Remove(grid, out var old)) { old.Cancel(); old.Dispose(); }
+        if (!grid.Columns.Contains("preview_image")) return;
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            if (row.Cells["preview_image"].Value is Image image && image != blankThumbnail) image.Dispose();
+            row.Cells["preview_image"].Value = null;
+        }
+    }
+    private void RefreshThumbnails(DataGridView grid, string bucket)
+    {
+        ClearThumbnails(grid);
+        var source = new CancellationTokenSource(); listPreviews[grid] = source;
+        foreach (DataGridViewRow row in grid.Rows)
+            if (row.Visible && row.Tag is JsonObject item && item["image_path"]?.ToString() is { Length: > 0 } path)
+                _ = LoadThumbnail(grid, row, bucket, path, source.Token);
+    }
+    private async Task LoadThumbnail(DataGridView grid, DataGridViewRow row, string bucket, string path, CancellationToken token)
+    {
+        try
+        {
+            var image = await imageLoader.LoadAsync(client!.PublicImageUrl(bucket, path), false, 96, token);
+            if (token.IsCancellationRequested || IsDisposed || row.DataGridView != grid) { image.Dispose(); return; }
+            row.Cells["preview_image"].Value = image;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* A missing image does not prevent editing the record. */ }
+    }
+    private void SetEditorPreview(PictureBox box, string bucket, string? path, bool local = false)
+    {
+        if (editorPreviews.Remove(box, out var old)) { old.Cancel(); old.Dispose(); }
+        box.Image?.Dispose(); box.Image = null;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var source = new CancellationTokenSource(); editorPreviews[box] = source;
+        _ = LoadEditorPreview(box, local ? path : client!.PublicImageUrl(bucket, path), local, source.Token);
+    }
+    private async Task LoadEditorPreview(PictureBox box, string location, bool local, CancellationToken token)
+    {
+        try
+        {
+            var image = await imageLoader.LoadAsync(location, local, 600, token);
+            if (token.IsCancellationRequested || IsDisposed) { image.Dispose(); return; }
+            box.Image = image; box.AccessibleDescription = "Image preview";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!token.IsCancellationRequested && !IsDisposed) box.AccessibleDescription = "Image preview unavailable";
+        }
+    }
+    private void AddReordering(DataGridView grid, string directory, Func<Task> reload, Func<string?>? getPage = null)
+    {
+        foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
+        var handle = new DataGridViewTextBoxColumn { Name = "drag_handle", HeaderText = "↕", FillWeight = 20, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable };
+        handle.DefaultCellStyle.NullValue = "⋮⋮";
+        grid.Columns.Add(handle); handle.DisplayIndex = 0; grid.AllowDrop = true;
+        grid.MouseDown += (_, e) =>
+        {
+            var hit = grid.HitTest(e.X, e.Y);
+            draggingItem = null; draggingGrid = null;
+            if (e.Button == MouseButtons.Left && hit.ColumnIndex == handle.Index && hit.RowIndex >= 0 &&
+                grid.Rows[hit.RowIndex].Tag is JsonObject row && Guid.TryParse(row["id"]?.ToString(), out var id))
+            { draggingGrid = grid; draggingItem = id; dragStart = e.Location; }
+        };
+        grid.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || draggingGrid != grid || !draggingItem.HasValue) return;
+            var threshold = SystemInformation.DragSize;
+            if (Math.Abs(e.X - dragStart.X) < threshold.Width / 2 && Math.Abs(e.Y - dragStart.Y) < threshold.Height / 2) return;
+            try { grid.DoDragDrop(draggingItem.Value.ToString(), DragDropEffects.Move); }
+            finally { draggingGrid = null; draggingItem = null; }
+        };
+        grid.DragOver += (_, e) => { e.Effect = draggingGrid == grid && draggingItem.HasValue ? DragDropEffects.Move : DragDropEffects.None; };
+        grid.DragDrop += async (_, e) =>
+        {
+            if (draggingGrid != grid || !draggingItem.HasValue) return;
+            var point = grid.PointToClient(new Point(e.X, e.Y));
+            var hit = grid.HitTest(point.X, point.Y);
+            if (hit.RowIndex < 0 || grid.Rows[hit.RowIndex].Tag is not JsonObject target || !Guid.TryParse(target["id"]?.ToString(), out var before) || before == draggingItem) return;
+            var source = draggingItem.Value;
+            var bounds = grid.GetRowDisplayRectangle(hit.RowIndex, false);
+            bool after = point.Y >= bounds.Top + bounds.Height / 2;
+            var page = getPage?.Invoke();
+            tabs.Enabled = false;
+            try
+            {
+                await Run(async () =>
+                {
+                    await client!.Request("/rest/v1/rpc/move_directory_item", HttpMethod.Post, new { p_directory = directory, p_item = source, p_before = before, p_page = page, p_after = after });
+                    await reload();
+                });
+            }
+            finally { tabs.Enabled = true; }
+        };
+    }
     private static Button Button(string text, EventHandler action)
     {
         var button = new Button { Text = text, AutoSize = true }; if (text.StartsWith("New ", StringComparison.OrdinalIgnoreCase)) button.Tag = "primary"; button.Click += action; return button;
@@ -221,14 +371,21 @@ internal sealed class AdminForm : Form
     }
     private async Task Run(Func<Task> action)
     {
+        runningOperations++;
         try { notice.Text = "Working…"; await action(); notice.Text = "Ready"; }
         catch (Exception ex) { notice.Text = ex.Message; MessageBox.Show(this, ex.Message, "Administration", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { runningOperations--; }
     }
     private async Task SignIn()
     {
         if (!encryptSignIn.Checked || protectedSignIn is null)
         {
             loginNotice.Text = "Select encrypted local sign-in before signing in.";
+            return;
+        }
+        if (idleDraft is not null && !idleDraft.MatchesIdentity(url.Text, email.Text))
+        {
+            loginNotice.Text = "Sign in to the previous account to recover its unsaved website edits.";
             return;
         }
         login.Enabled = false;
@@ -246,8 +403,8 @@ internal sealed class AdminForm : Form
                 next.Dispose();
                 throw new InvalidOperationException("Could not save the encrypted sign-in on this Windows account. Check local storage and try again.");
             }
-            client?.Dispose(); client = next; password.Clear(); contentLoaded = false; methodsLoaded = false;
-            UpdateSecurityStatus();
+            client?.Dispose(); client = next; signedInUser.Text = details.Email; password.Clear(); contentLoaded = false; methodsLoaded = false;
+            UpdateSecurityStatus(); idleActivity.Reset(); RestoreIdleDraft();
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
@@ -265,6 +422,111 @@ internal sealed class AdminForm : Form
             encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
             login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
         }
+    }
+
+    private async Task SearchAll()
+    {
+        if (searching || client is null) return;
+        if (runningOperations > 1 || contentBusy || methodsBusy) throw new InvalidOperationException("Wait for the current operation to finish before searching.");
+        string query = globalSearch.Text.Trim();
+        if (query.Length < 2) throw new ArgumentException("Enter at least two characters to search.");
+        searching = true; tabs.Enabled = false;
+        try
+        {
+            var searches = new Dictionary<string, string>
+            {
+                ["Products"] = "products?select=id,name&order=name.asc,id.asc",
+                ["Categories"] = "categories?select=id,name&order=sort_order.asc,name.asc,id.asc",
+                ["Slides"] = "slides?select=id,title&order=sort_order.asc,id.asc",
+                ["Orders"] = "orders?select=id,reference_id,customer&order=created_at.desc,id.asc",
+                ["Page content"] = "page_content?select=id,page,title&order=sort_order.asc,id.asc",
+                ["Contact methods"] = "contact_methods?select=id,title&order=sort_order.asc,id.asc"
+            };
+            var data = new Dictionary<string, List<JsonObject>>();
+            foreach (var (label, path) in searches)
+            {
+                var separator = path.IndexOf('?');
+                data[label] = await client.GetAll(path[..separator], path[(separator + 1)..]);
+            }
+            var results = AdminSearch.Find(query, data);
+            if (results.Count == 0) { MessageBox.Show(this, "No matching records found.", "Search", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            using var dialog = new Form { Text = "Search results (up to 100)", Width = 620, Height = 480, StartPosition = FormStartPosition.CenterParent };
+            var list = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+            foreach (var result in results) list.Items.Add(result);
+            list.SelectedIndex = 0;
+            var open = new Button { Text = "Open", Dock = DockStyle.Bottom, Height = 42, Tag = "primary", DialogResult = DialogResult.OK };
+            list.DoubleClick += (_, _) => { if (list.SelectedItem is not null) dialog.DialogResult = DialogResult.OK; };
+            dialog.Controls.Add(list); dialog.Controls.Add(open); dialog.AcceptButton = open; AdminTheme.Apply(dialog);
+            if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedItem is AdminSearchResult selection)
+                await OpenSearchResult(selection);
+        }
+        finally { tabs.Enabled = client is not null; searching = false; }
+    }
+    private async Task OpenSearchResult(AdminSearchResult result)
+    {
+        DataGridView grid;
+        int tab;
+        switch (result.Directory)
+        {
+            case "Products": await LoadProducts(); grid = products; tab = 0; break;
+            case "Categories": await LoadCategories(); grid = categories; tab = 1; break;
+            case "Slides": await LoadSlides(); grid = slides; tab = 2; break;
+            case "Orders": orderSearch.Clear(); await LoadOrders(); grid = orders; tab = 3; break;
+            case "Page content":
+                if (result.Page is not ("about" or "contact")) throw new InvalidOperationException("This page is unavailable.");
+                changingContentPage = true;
+                try { contentPage.SelectedItem = result.Page; } finally { changingContentPage = false; }
+                await LoadPageContent(); grid = contentRows; tab = 4; break;
+            case "Contact methods": await LoadContactMethods(); grid = methodRows; tab = 5; break;
+            default: throw new InvalidOperationException("This result is unavailable.");
+        }
+        tabs.SelectedIndex = tab;
+        if (!directories[grid].RevealRecord(result.Id)) throw new InvalidOperationException("This record is no longer available. Refresh and search again.");
+    }
+
+    private async Task SignOut(bool idle = false)
+    {
+        if (signingOut || (!idle && searching) || (!idle && editorDirty && !ConfirmDiscard())) return;
+        if (idle && editorDirty)
+            idleDraft = new IdleDraft(url.Text.Trim(), email.Text.Trim(), folder.Text, currentFile, editor.Text);
+        if (idle) foreach (Form dialog in OwnedForms) dialog.Close();
+        signingOut = true; tabs.Enabled = false; editorDirty = false;
+        workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = false;
+        string message = idle ? "Signed out after 30 minutes of inactivity." : "Signed out.";
+        try { if (client is not null) await client.SignOutCurrent(); }
+        catch { message = "Signed out locally. The server session could not be revoked; its access token may remain valid until expiry."; }
+        foreach (var grid in listPreviews.Keys.ToArray()) ClearThumbnails(grid);
+        SetEditorPreview(categoryPreview, "categories", null); SetEditorPreview(slidePreview, "slides", null);
+        client?.Dispose(); client = null; tabs.Enabled = false; orderAlert.Text = "New orders: —"; orderAlert.Enabled = false;
+        foreach (var grid in new[] { products, categories, slides, orders, contentRows, methodRows }) grid.Rows.Clear();
+        orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; editorDirty = false;
+        url.Clear(); key.Clear(); email.Clear(); password.Clear(); encryptSignIn.Checked = false;
+        workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = true; loginNotice.Text = message; AcceptButton = login; signingOut = false;
+    }
+
+    private void RestoreIdleDraft()
+    {
+        if (idleDraft is null) return;
+        var draft = idleDraft;
+        folder.Text = draft.Folder; ReloadWebsiteTree();
+        changingFile = true; file.SelectedItem = draft.File; editor.Text = draft.Content; changingFile = false;
+        currentFile = draft.File; editorDirty = true; SyncWebsiteTree(); idleDraft = null;
+        notice.Text = "Unsaved website edits restored.";
+    }
+    private void LoadIdlePreference()
+    {
+        try { idleLogout.Checked = !File.Exists(idlePreferencePath) || !string.Equals(File.ReadAllText(idlePreferencePath).Trim(), "false", StringComparison.OrdinalIgnoreCase); }
+        catch { idleLogout.Checked = true; }
+    }
+    private void SaveIdlePreference()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(idlePreferencePath)!);
+            File.WriteAllText(idlePreferencePath, idleLogout.Checked ? "true" : "false");
+            idleActivity.Reset();
+        }
+        catch { MessageBox.Show(this, "Could not save the idle logout preference on this device.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
     private void ProtectSignIn()
@@ -378,6 +640,16 @@ internal sealed class AdminForm : Form
         panel.Controls.Add(new Label { Text = "• Generates a six-digit verification code on your mobile device\n• Supported apps include Google Authenticator and other TOTP apps", AutoSize = true, Tag = "muted", Margin = new Padding(3, 4, 3, 16) });
         enableSecurity.Click += async (_, _) => await Run(EnableAuthenticator);
         panel.Controls.Add(enableSecurity);
+        panel.Controls.Add(new Label { Text = "SESSION MANAGEMENT", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Margin = new Padding(3, 24, 3, 6) });
+        panel.Controls.Add(new Label { Text = "Sign out your other sessions. Existing access tokens may remain valid until expiry.", AutoSize = true, Tag = "muted" });
+        LoadIdlePreference();
+        idleLogout.CheckedChanged += (_, _) => SaveIdlePreference();
+        panel.Controls.Add(idleLogout);
+        panel.Controls.Add(new Label { Text = "Unsaved website edits stay in this app until you sign back in.", AutoSize = true, Tag = "muted" });
+        panel.Controls.Add(Button("Revoke all other sessions", async (_, _) => await Run(RevokeOtherSessions)));
+        panel.Controls.Add(new Label { Text = "ADMIN PASSWORD", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Margin = new Padding(3, 24, 3, 6) });
+        panel.Controls.Add(new Label { Text = "Use at least 12 characters including an uppercase letter, number and symbol.", AutoSize = true, Tag = "muted" });
+        panel.Controls.Add(Button("Update password", async (_, _) => await Run(ChangePassword)));
         securityTab.Controls.Add(panel); return securityTab;
     }
 
@@ -385,6 +657,40 @@ internal sealed class AdminForm : Form
     {
         securityStatus.Text = client is null ? "Status unavailable" : client.HasVerifiedAuthenticator ? "Enabled" : "Not enabled";
         enableSecurity.Enabled = client is not null && !client.HasVerifiedAuthenticator;
+    }
+
+    private async Task RevokeOtherSessions()
+    {
+        if (MessageBox.Show(this, "Sign out all other sessions for this account?", "Revoke sessions", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        await client!.RevokeOtherSessions();
+        MessageBox.Show(this, "Other sessions were signed out. Existing access tokens may remain valid until they expire.", "Sessions", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+    private async Task ChangePassword()
+    {
+        using var dialog = new Form { Text = "Update password", Width = 470, Height = 280, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(16), AutoScroll = true };
+        var next = new TextBox { Width = 390, UseSystemPasswordChar = true };
+        var confirm = new TextBox { Width = 390, UseSystemPasswordChar = true };
+        panel.Controls.Add(new Label { Text = "New password", AutoSize = true }); panel.Controls.Add(next);
+        panel.Controls.Add(new Label { Text = "Confirm password", AutoSize = true }); panel.Controls.Add(confirm);
+        panel.Controls.Add(new Label { Text = "At least 12 characters, with an uppercase letter, number and symbol.", Width = 400, Height = 38, Tag = "muted" });
+        var submit = new Button { Text = "Update password", AutoSize = true, DialogResult = DialogResult.OK, Tag = "primary" };
+        panel.Controls.Add(submit); dialog.Controls.Add(panel); dialog.AcceptButton = submit; AdminTheme.Apply(dialog);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (next.Text != confirm.Text) throw new ArgumentException("Passwords do not match.");
+        if (!PasswordPolicy.IsValid(next.Text)) throw new ArgumentException("Password must be at least 12 characters and include an uppercase letter, number and symbol.");
+        await client!.ChangePassword(next.Text);
+        try
+        {
+            var updated = credentialStore.Protect(new SignInDetails(url.Text, key.Text, email.Text, next.Text));
+            credentialStore.Save(updated); protectedSignIn = updated;
+            MessageBox.Show(this, "Password updated and encrypted sign-in refreshed.", "Password updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch
+        {
+            try { credentialStore.Delete(); } catch { }
+            MessageBox.Show(this, "Password updated, but saved sign-in could not be refreshed. Sign in with the new password next time.", "Password updated", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private async Task EnableAuthenticator()
@@ -448,17 +754,17 @@ internal sealed class AdminForm : Form
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadProducts)));
         controls.Controls.Add(Button("New product", (_, _) => { products.ClearSelection(); ClearProduct(); }));
-        var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"));
+        var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"), 6);
         directories[products] = directory;
         AddRowActions(products, DeleteProduct);
         var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
         edit.Controls.Add(new Label { Text = "Edit Product Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
         detail.Multiline = true; detail.Height = 64; detail.ScrollBars = ScrollBars.Vertical;
         Field(edit, "Product name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
-        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Image URL (optional)", imageUrl); Field(edit, "Category", productCategory); edit.Controls.Add(active);
+        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Stock quantity (optional)", stock); Field(edit, "Image URL (optional)", imageUrl); Field(edit, "Category", productCategory); edit.Controls.Add(active);
         edit.Controls.Add(Button("Save product", async (_, _) => await Run(SaveProduct)));
         edit.Controls.Add(Button("Delete product", async (_, _) => await Run(DeleteProduct)));
-        edit.Controls.Add(new Label { Text = "Products already used in orders cannot be deleted. Hide them instead.", Width = 300, Height = 45 });
+        edit.Controls.Add(new Label { Text = "Recorded stock does not change checkout. Products used in orders cannot be deleted; hide them instead.", Width = 340, Height = 55 });
         products.SelectionChanged += (_, _) => SelectProduct();
         split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
     }
@@ -468,20 +774,20 @@ internal sealed class AdminForm : Form
         products.Rows.Clear();
         foreach (var p in rows)
         {
-            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", ((bool?)p["active"] == true ? "Visible" : "Hidden"));
+            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", ((bool?)p["active"] == true ? "Visible" : "Hidden"), p["stock_quantity"]?.ToString() ?? "—");
             products.Rows[index].Tag = p;
         }
         products.ClearSelection(); ClearProduct(); directories[products].RefreshRows();
     }
     private void ClearProduct()
     {
-        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); productCategory.SelectedIndex = 0; active.Checked = false;
+        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); stock.Clear(); productCategory.SelectedIndex = 0; active.Checked = false;
     }
     private void SelectProduct()
     {
         if (products.SelectedRows.Count != 1 || products.SelectedRows[0].Tag is not JsonObject p) return;
         productId = Guid.Parse(p["id"]!.ToString()); name.Text = p["name"]?.ToString(); detail.Text = p["detail"]?.ToString();
-        price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); imageUrl.Text = p["image_url"]?.ToString();
+        price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); imageUrl.Text = p["image_url"]?.ToString(); stock.Text = p["stock_quantity"]?.ToString();
         var selectedCategory = p["category_id"]?.ToString();
         productCategory.SelectedIndex = Math.Max(0, productCategory.Items.Cast<CategoryChoice>().ToList().FindIndex(c => c.Id == selectedCategory));
         active.Checked = (bool?)p["active"] ?? false;
@@ -496,7 +802,14 @@ internal sealed class AdminForm : Form
             if (!decimal.TryParse(originalPrice.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) || parsed < amount) throw new ArgumentException("Original price must be at least the price.");
             original = parsed;
         }
-        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), category_id = (productCategory.SelectedItem as CategoryChoice)?.Id, active = active.Checked };
+        int? quantity = null;
+        if (!string.IsNullOrWhiteSpace(stock.Text))
+        {
+            if (!int.TryParse(stock.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStock) || parsedStock < 0)
+                throw new ArgumentException("Stock must be a non-negative whole number, or empty if not recorded.");
+            quantity = parsedStock;
+        }
+        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, stock_quantity = quantity, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), category_id = (productCategory.SelectedItem as CategoryChoice)?.Id, active = active.Checked };
         var result = await client!.Request(productId.HasValue ? $"/rest/v1/products?id=eq.{productId}" : "/rest/v1/products", productId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
         if (result?.Count != 1) throw new InvalidOperationException("Product was not saved. Refresh and try again.");
         await LoadProducts();
@@ -519,14 +832,16 @@ internal sealed class AdminForm : Form
         var directory = new DirectoryPanel("Category Directory", categories, controls, c => (bool?)c["active"] == true ? "Visible" : "Hidden");
         directories[categories] = directory;
         AddRowActions(categories, DeleteCategory);
+        AddThumbnails(categories, directory, "categories");
+        AddReordering(categories, "categories", LoadCategories);
         var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
         edit.Controls.Add(new Label { Text = "Edit Category Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
-        Field(edit, "Name", categoryName); Field(edit, "Display order (lowest first)", categoryOrder); Field(edit, "Image (optional)", categoryImage);
+        Field(edit, "Name", categoryName); Field(edit, "Display order (lowest first)", categoryOrder); Field(edit, "Image (optional)", categoryImage); edit.Controls.Add(categoryPreview);
         edit.Controls.Add(Button("Choose image", (_, _) => {
             using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose category image" };
-            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedCategoryFile = dialog.FileName; categoryImage.Text = Path.GetFileName(dialog.FileName); }
+            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedCategoryFile = dialog.FileName; categoryImage.Text = Path.GetFileName(dialog.FileName); SetEditorPreview(categoryPreview, "categories", selectedCategoryFile, true); }
         }));
-        edit.Controls.Add(Button("Remove image", (_, _) => { selectedCategoryFile = null; categoryImagePath = null; categoryImage.Clear(); }));
+        edit.Controls.Add(Button("Remove image", (_, _) => { selectedCategoryFile = null; categoryImagePath = null; categoryImage.Clear(); SetEditorPreview(categoryPreview, "categories", null); }));
         edit.Controls.Add(new Label { Text = "JPG, PNG or WebP, up to 10 MB.", Width = 300, Height = 35 });
         edit.Controls.Add(categoryActive);
         edit.Controls.Add(Button("Save category", async (_, _) => await Run(SaveCategory)));
@@ -537,7 +852,7 @@ internal sealed class AdminForm : Form
     private async Task LoadCategories()
     {
         var rows = await client!.GetAll("categories", "select=*&order=sort_order.asc,name.asc,id.asc");
-        categories.Rows.Clear(); productCategory.Items.Clear(); productCategory.Items.Add(new CategoryChoice("No category", null));
+        ClearThumbnails(categories); categories.Rows.Clear(); productCategory.Items.Clear(); productCategory.Items.Add(new CategoryChoice("No category", null));
         foreach (var category in rows)
         {
             int index = categories.Rows.Add(category["name"]?.ToString() ?? "", category["sort_order"]?.ToString() ?? "", ((bool?)category["active"] == true ? "Visible" : "Hidden"));
@@ -549,7 +864,7 @@ internal sealed class AdminForm : Form
     private void ClearCategory()
     {
         categoryId = null; categoryImagePath = null; selectedCategoryFile = null;
-        categoryName.Clear(); categoryOrder.Text = "0"; categoryImage.Clear(); categoryActive.Checked = false;
+        categoryName.Clear(); categoryOrder.Text = "0"; categoryImage.Clear(); categoryActive.Checked = false; SetEditorPreview(categoryPreview, "categories", null);
     }
     private void SelectCategory()
     {
@@ -557,6 +872,7 @@ internal sealed class AdminForm : Form
         categoryId = Guid.Parse(category["id"]!.ToString()); categoryName.Text = category["name"]?.ToString();
         categoryOrder.Text = category["sort_order"]?.ToString(); categoryImagePath = category["image_path"]?.ToString();
         categoryImage.Text = categoryImagePath; selectedCategoryFile = null; categoryActive.Checked = (bool?)category["active"] ?? false;
+        SetEditorPreview(categoryPreview, "categories", categoryImagePath);
     }
     private async Task SaveCategory()
     {
@@ -602,17 +918,19 @@ internal sealed class AdminForm : Form
         var directory = new DirectoryPanel("Homepage Slides", slides, controls, s => (bool?)s["active"] == true ? "Visible" : "Hidden");
         directories[slides] = directory;
         AddRowActions(slides, DeleteSlide);
+        AddThumbnails(slides, directory, "slides");
+        AddReordering(slides, "slides", LoadSlides);
         var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
         edit.Controls.Add(new Label { Text = "Edit Slide Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
         Field(edit, "Title / image description", slideTitle);
         Field(edit, "Link URL (optional)", slideLink);
         Field(edit, "Display order (lowest first)", slideOrder);
-        Field(edit, "Image", slideImage);
+        Field(edit, "Image", slideImage); edit.Controls.Add(slidePreview);
         edit.Controls.Add(Button("Choose image", (_, _) => {
             using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose slide image" };
-            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedSlideFile = dialog.FileName; slideImage.Text = Path.GetFileName(dialog.FileName); }
+            if (dialog.ShowDialog(this) == DialogResult.OK) { selectedSlideFile = dialog.FileName; slideImage.Text = Path.GetFileName(dialog.FileName); SetEditorPreview(slidePreview, "slides", selectedSlideFile, true); }
         }));
-        edit.Controls.Add(Button("Remove image", (_, _) => { selectedSlideFile = null; slideImagePath = null; slideImage.Clear(); }));
+        edit.Controls.Add(Button("Remove image", (_, _) => { selectedSlideFile = null; slideImagePath = null; slideImage.Clear(); SetEditorPreview(slidePreview, "slides", null); }));
         edit.Controls.Add(new Label { Text = "JPG, PNG or WebP, up to 10 MB. The whole image is shown.", Width = 300, Height = 40 });
         edit.Controls.Add(slideActive);
         edit.Controls.Add(Button("Save slide", async (_, _) => await Run(SaveSlide)));
@@ -623,7 +941,7 @@ internal sealed class AdminForm : Form
     private async Task LoadSlides()
     {
         var rows = await client!.GetAll("slides", "select=*&order=sort_order.asc,id.asc");
-        slides.Rows.Clear();
+        ClearThumbnails(slides); slides.Rows.Clear();
         foreach (var slide in rows)
         {
             int index = slides.Rows.Add(slide["title"]?.ToString() ?? "", slide["sort_order"]?.ToString() ?? "", ((bool?)slide["active"] == true ? "Visible" : "Hidden"));
@@ -660,7 +978,7 @@ internal sealed class AdminForm : Form
     private void ClearSlide()
     {
         slideId = null; slideImagePath = null; selectedSlideFile = null;
-        slideTitle.Clear(); slideLink.Clear(); slideOrder.Text = "0"; slideImage.Clear(); slideActive.Checked = false;
+        slideTitle.Clear(); slideLink.Clear(); slideOrder.Text = "0"; slideImage.Clear(); slideActive.Checked = false; SetEditorPreview(slidePreview, "slides", null);
     }
     private void SelectSlide()
     {
@@ -669,6 +987,7 @@ internal sealed class AdminForm : Form
         slideLink.Text = slide["link_url"]?.ToString(); slideOrder.Text = slide["sort_order"]?.ToString();
         slideImagePath = slide["image_path"]?.ToString(); slideImage.Text = slideImagePath;
         selectedSlideFile = null; slideActive.Checked = (bool?)slide["active"] ?? false;
+        SetEditorPreview(slidePreview, "slides", slideImagePath);
     }
     private async Task SaveSlide()
     {
@@ -711,7 +1030,7 @@ internal sealed class AdminForm : Form
         search.Controls.Add(orderSearch); search.Controls.Add(Button("Search", async (_, _) => await Run(LoadOrders)));
         search.Controls.Add(Button("Clear", async (_, _) => { orderSearch.Clear(); await Run(LoadOrders); }));
         search.Controls.Add(Button("Refresh orders", async (_, _) => await Run(LoadOrders)));
-        var directory = new DirectoryPanel("Order Management", orders, search, o => o["status"]?.ToString());
+        var directory = new DirectoryPanel("Order Management", orders, search, o => o["status"]?.ToString(), 6);
         directories[orders] = directory;
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -746,6 +1065,22 @@ internal sealed class AdminForm : Form
             orders.Rows[index].Tag = order;
         }
         orders.ClearSelection(); orderDetail.Clear(); orderStatus.SelectedIndex = -1; directories[orders].RefreshRows();
+        await RefreshOrderAlert();
+    }
+    private async Task RefreshOrderAlert()
+    {
+        if (loadingOrderAlert || client is null) return;
+        loadingOrderAlert = true; var source = client;
+        try
+        {
+            var rows = await source.GetAll("orders", "select=id&status=eq.new&order=id.asc");
+            if (!IsDisposed && ReferenceEquals(client, source)) { orderAlert.Text = $"New orders: {rows.Count}"; orderAlert.Enabled = rows.Count > 0; }
+        }
+        catch
+        {
+            if (!IsDisposed && ReferenceEquals(client, source)) { orderAlert.Text = "New orders: —"; orderAlert.Enabled = false; }
+        }
+        finally { loadingOrderAlert = false; }
     }
     private async Task ShowOrder()
     {
@@ -778,10 +1113,11 @@ internal sealed class AdminForm : Form
         controls.Controls.Add(contentPage);
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadPageContent)));
         controls.Controls.Add(Button("New text", (_, _) => { if (!contentBusy) { contentRows.ClearSelection(); ClearPageContent(); } }));
-        contentPage.SelectedIndexChanged += async (_, _) => { contentLoaded = false; if (client is not null) await Run(LoadPageContent); };
+        contentPage.SelectedIndexChanged += async (_, _) => { if (changingContentPage) return; contentLoaded = false; if (client is not null) await Run(LoadPageContent); };
         var directory = new DirectoryPanel("Content Sections Directory", contentRows, controls, c => c["kind"]?.ToString());
         directories[contentRows] = directory;
         AddRowActions(contentRows, DeletePageContent);
+        AddReordering(contentRows, "page_content", LoadPageContent, () => contentPage.SelectedItem?.ToString());
         contentKind.Items.AddRange(["intro", "section", "faq"]); contentKind.SelectedIndex = 0;
         contentEdit.Tag = "card";
         contentEdit.Controls.Add(new Label { Text = "Edit Content Element", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold) });
@@ -861,6 +1197,7 @@ internal sealed class AdminForm : Form
         var directory = new DirectoryPanel("Contact Methods", methodRows, controls, m => m["kind"]?.ToString());
         directories[methodRows] = directory;
         AddRowActions(methodRows, DeleteContactMethod);
+        AddReordering(methodRows, "contact_methods", LoadContactMethods);
         methodKind.Items.AddRange(["whatsapp", "instagram", "email", "other"]); methodKind.SelectedIndex = 0;
         methodEdit.Tag = "card";
         methodEdit.Controls.Add(new Label { Text = "Edit Contact Method", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold) });

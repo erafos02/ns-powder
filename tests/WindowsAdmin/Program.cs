@@ -4,10 +4,41 @@ using System.Text.Json.Nodes;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using NutrinSports.Admin;
+using SkiaSharp;
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
+
+var draft = new IdleDraft("https://project.supabase.co", "admin@example.test", "folder", "index.html", "unsaved");
+Check(draft.MatchesIdentity("https://project.supabase.co/", "ADMIN@example.test") && !draft.MatchesIdentity("https://other.supabase.co", "admin@example.test") && !draft.MatchesIdentity("https://project.supabase.co", "other@example.test"), "Idle drafts must only be restored to the same project and account.");
+var pathDraft = new IdleDraft("https://example.test/ProjectA", "admin@example.test", "folder", null, "unsaved");
+Check(!pathDraft.MatchesIdentity("https://example.test/projecta", "admin@example.test"), "Case-sensitive project paths must not share drafts.");
+Check(!IdleSessionPolicy.IsExpired(false, 0, IdleSessionPolicy.TimeoutMilliseconds) && !IdleSessionPolicy.IsExpired(true, 0, IdleSessionPolicy.TimeoutMilliseconds - 1) && IdleSessionPolicy.IsExpired(true, 0, IdleSessionPolicy.TimeoutMilliseconds), "Idle logout must respect the toggle and the 30-minute threshold.");
+Check(PasswordPolicy.IsValid("Example#1234") && !PasswordPolicy.IsValid("short#12") && !PasswordPolicy.IsValid("longwithoutnumber#"), "Password changes require at least 12 characters, an uppercase letter, number and symbol.");
+
+using (var sourceImage = new SKBitmap(32, 16))
+{
+    sourceImage.Erase(SKColors.Gold);
+    using var image = SKImage.FromBitmap(sourceImage);
+    foreach (var format in new[] { SKEncodedImageFormat.Jpeg, SKEncodedImageFormat.Png, SKEncodedImageFormat.Webp })
+    {
+        using var encoded = image.Encode(format, 90);
+        var preview = ImagePreviewDecoder.ToPng(encoded.ToArray(), 8);
+        using var decoded = SKBitmap.Decode(preview);
+        Check(decoded.Width == 8 && decoded.Height == 4, $"{format} preview must retain the image proportions.");
+    }
+}
+try { ImagePreviewDecoder.ToPng(new byte[] { 1, 2, 3 }); throw new Exception("Invalid image accepted."); }
+catch (ArgumentException) { }
+
+var searchData = new Dictionary<string, List<JsonObject>>
+{
+    ["Products"] = new() { JsonNode.Parse("""{"id":"11111111-1111-4111-8111-111111111111","name":"Whey Protein"}""")!.AsObject() },
+    ["Orders"] = new() { JsonNode.Parse("""{"id":"22222222-2222-4222-8222-222222222222","reference_id":"12345678901","customer":{"fullName":"Example Customer"}}""")!.AsObject() }
+};
+Check(AdminSearch.Find("whey", searchData).Single().Directory == "Products" && AdminSearch.Find("78901", searchData).Single().Directory == "Orders", "Global search must match product names and order references.");
+try { AdminSearch.Find("x", searchData); throw new Exception("Short search accepted."); } catch (ArgumentException) { }
 
 var directoryItems = Enumerable.Range(0, 18).Select(i => new DirectoryItem(i, $"Product {i}", i % 2 == 0 ? "Visible" : "Hidden")).ToArray();
 var visiblePage = DirectoryLogic.Select(directoryItems, "product", "visible", 1, 8);
@@ -33,6 +64,16 @@ using (var recovery = new StoreClient("https://example.supabase.co", "public-key
     await recovery.RecoverMfa("verify", "admin@example.com", "password", "1234567890");
     Check(recoveryHandler.RecoveryRequests.Count == 3, "Send, resend and verify must reach the recovery function.");
     Check(recoveryHandler.RecoveryRequests[1]?["action"]?.ToString() == "send" && recoveryHandler.RecoveryRequests[2]?["code"]?.ToString() == "1234567890", "Recovery actions and the full code must be preserved.");
+}
+
+var securityHandler = new FakeHandler();
+using (var security = new StoreClient("https://example.supabase.co", "public-key", securityHandler))
+{
+    await security.Login("admin@example.com", "password");
+    await security.ChangePassword("Example#1234");
+    await security.RevokeOtherSessions();
+    await security.SignOutCurrent();
+    Check(securityHandler.PasswordUpdates == 1 && securityHandler.OtherSessionRevocations == 1 && securityHandler.LocalSessionRevocations == 1, "Security settings must use the current user's password and other-session endpoints.");
 }
 
 var handler = new FakeHandler();
@@ -252,7 +293,7 @@ sealed class FakeHandler : HttpMessageHandler
     public List<(string Path, HttpMethod Method, string? Body)> MethodRequests = [];
     public List<JsonNode?> RecoveryRequests = [];
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
-    public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads;
+    public int PageRequests, AuthenticatedRequests, RefreshRequests, Uploads, CategoryUploads, PasswordUpdates, OtherSessionRevocations, LocalSessionRevocations;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!request.Headers.TryGetValues("apikey", out var keys) || keys.Single() != "public-key") throw new Exception("Missing public API key.");
@@ -271,7 +312,14 @@ sealed class FakeHandler : HttpMessageHandler
         {
             if (request.Headers.Authorization?.Scheme != "Bearer" || request.Headers.Authorization.Parameter is not ("renewed" or "mfa")) throw new Exception("Missing user bearer token.");
             AuthenticatedRequests++;
-            if (path == "/auth/v1/user") content = VerifiedMfa ? "{\"factors\":[{\"id\":\"12345678-1234-4123-8123-123456789012\",\"status\":\"verified\",\"factor_type\":\"totp\"}]}" : "{\"factors\":[]}";
+            if (path == "/auth/v1/user" && request.Method == HttpMethod.Put)
+            {
+                if (JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult())?["password"]?.ToString() != "Example#1234") throw new Exception("Wrong password update payload.");
+                PasswordUpdates++; content = "{}";
+            }
+            else if (path == "/auth/v1/logout?scope=others" && request.Method == HttpMethod.Post) { OtherSessionRevocations++; content = "{}"; }
+            else if (path == "/auth/v1/logout?scope=local" && request.Method == HttpMethod.Post) { LocalSessionRevocations++; content = "{}"; }
+            else if (path == "/auth/v1/user") content = VerifiedMfa ? "{\"factors\":[{\"id\":\"12345678-1234-4123-8123-123456789012\",\"status\":\"verified\",\"factor_type\":\"totp\"}]}" : "{\"factors\":[]}";
             else if (path == "/auth/v1/factors" && request.Method == HttpMethod.Post) { EnrollmentRequested = true; content = "{\"id\":\"12345678-1234-4123-8123-123456789012\",\"totp\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"uri\":\"otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports\"}}"; }
             else if (path.EndsWith("/challenge")) content = "{\"id\":\"challenge\"}";
             else if (path.EndsWith("/verify"))

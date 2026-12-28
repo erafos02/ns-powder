@@ -35,15 +35,15 @@ internal static class AdminTheme
                 grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
                 grid.ColumnHeadersHeight = 38;
                 grid.ColumnHeadersDefaultCellStyle.BackColor = Input;
-                grid.ColumnHeadersDefaultCellStyle.ForeColor = Yellow;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
                 grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Input;
-                grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Yellow;
+                grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Muted;
                 grid.DefaultCellStyle.BackColor = Surface;
                 grid.DefaultCellStyle.ForeColor = Foreground;
-                grid.DefaultCellStyle.SelectionBackColor = Yellow;
-                grid.DefaultCellStyle.SelectionForeColor = Background;
+                grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(48, 44, 29);
+                grid.DefaultCellStyle.SelectionForeColor = Foreground;
                 grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(31, 31, 36);
-                grid.RowTemplate.Height = 34;
+                grid.RowTemplate.Height = 48;
                 break;
             case Label label:
                 label.BackColor = Color.Transparent;
@@ -52,13 +52,14 @@ internal static class AdminTheme
                 bool link = Equals(button.Tag, "link");
                 bool fieldAction = Equals(button.Tag, "field-action");
                 bool primary = Equals(button.Tag, "primary") || button.Text.StartsWith("Save", StringComparison.OrdinalIgnoreCase) || button.Text.StartsWith("Update", StringComparison.OrdinalIgnoreCase);
+                bool danger = button.Text.StartsWith("Delete", StringComparison.OrdinalIgnoreCase);
                 button.UseVisualStyleBackColor = false;
                 button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderColor = primary ? Yellow : Border;
+                button.FlatAppearance.BorderColor = primary ? Yellow : danger ? Color.FromArgb(170, 60, 60) : Border;
                 if (link || fieldAction) button.FlatAppearance.BorderSize = 0;
                 button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 221, 82) : Color.FromArgb(53, 53, 60);
                 button.BackColor = primary ? Yellow : link ? Surface : Input;
-                button.ForeColor = primary ? Background : link || fieldAction ? Muted : Foreground;
+                button.ForeColor = primary ? Background : danger ? Color.FromArgb(255, 111, 111) : link || fieldAction ? Muted : Foreground;
                 button.Padding = fieldAction ? Padding.Empty : new Padding(8, 4, 8, 4);
                 break;
             case TextBoxBase text:
@@ -70,6 +71,11 @@ internal static class AdminTheme
                 combo.BackColor = Input;
                 combo.ForeColor = Foreground;
                 combo.FlatStyle = FlatStyle.Flat;
+                break;
+            case ListBox list:
+                list.BackColor = Input;
+                list.ForeColor = Foreground;
+                list.BorderStyle = BorderStyle.FixedSingle;
                 break;
             case TreeView tree:
                 tree.BackColor = Surface;
