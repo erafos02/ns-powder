@@ -655,3 +655,24 @@ html{scroll-padding-top:108px}
 .contact-method-action:hover{background:#ffdf50}
 @media(max-width:900px){.contact-page .contact-methods-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.contact-page .contact-methods-grid{grid-template-columns:1fr;gap:14px}.contact-method-card{padding:22px}.contact-page .content-block--intro{padding-bottom:24px}}
+
+/* Contact FAQ */
+.contact-page .faq-section{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);gap:clamp(32px,6vw,90px);align-items:start;padding:35px 0 50px}
+.faq-section-lead{min-width:0}
+.faq-section-lead:before{content:'';display:block;width:34px;height:2px;margin-bottom:22px;background:#ffcf19}
+.contact-page .faq-section-lead .content-block{padding:0;border:0}
+.contact-page .faq-section-lead h2{font-size:clamp(54px,6.3vw,90px);line-height:.9;overflow-wrap:anywhere}
+.contact-page .faq-section-lead h2 span{display:block;color:#ffcf19}
+.contact-page .faq-section-lead p{margin-top:24px;color:#aaaab3;font-size:16px;line-height:1.6}
+.contact-page .faq-section .content-track-link{display:inline-flex;align-items:center;gap:14px;margin-top:35px;padding:16px 22px;border-radius:9px;background:#ffcf19;color:#111;font-size:12px;letter-spacing:0}
+.contact-page .faq-section .content-track-link:hover{background:#ffdd50;text-decoration:none}
+.faq-section-list{display:grid;gap:15px;min-width:0}
+.contact-page .faq-section-list .content-block--faq{overflow:hidden;border:1px solid #303038;border-radius:12px;background:#121217}
+.contact-page .faq-section-list .content-block--faq[open]{border-left:5px solid #ffcf19;background:linear-gradient(110deg,#292512,#15151a 42%)}
+.contact-page .faq-section-list summary{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:24px 26px;color:#f6f6f7;font-size:17px;list-style:none}
+.contact-page .faq-section-list summary::-webkit-details-marker{display:none}
+.contact-page .faq-section-list summary:after{content:'+';flex:none;color:#ffcf19;font-size:26px;font-weight:400;line-height:1}
+.contact-page .faq-section-list details[open] summary:after{content:'−'}
+.contact-page .faq-section-list summary:focus-visible{outline:3px solid #ffcf19;outline-offset:-5px}
+.contact-page .faq-section-list p{margin:0;padding:0 26px 24px;color:#c5c5cd;font-size:15px;line-height:1.7}
+@media(max-width:750px){.contact-page .faq-section{grid-template-columns:1fr;gap:28px;padding:28px 0 40px}.contact-page .faq-section-lead h2{font-size:clamp(48px,12vw,76px)}.contact-page .faq-section .content-track-link{margin-top:24px}.contact-page .faq-section-list summary{padding:20px;font-size:15px}.contact-page .faq-section-list p{padding:0 20px 20px}}

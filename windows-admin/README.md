@@ -80,7 +80,13 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 <!-- coderabbit-ai-generated-section:v1:cd516d98adf7559f77e774b106ebd5effbb1fa7289df9673b7f395ea31a7e53c -->
 
-- **Page content:** apply `supabase/migrations/20261227000006_page_content.sql` once after the store and admin migrations, then deploy the updated website and rebuild the admin app. In **Page content**, choose About or Contact and add, edit, reorder, or delete text. Use intro or section for headings and paragraphs, and FAQ for expandable questions. Content is public plain text; changes appear when visitors reload the page. The homepage story teaser is separate from the About page.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7d43e329ed65f03c57a032e796b14d415d78554d3224dd893a49f8b2bff15f11 -->
+
+- **Page content:** apply `supabase/migrations/20261227000006_page_content.sql` once after the store and admin migrations, then deploy the updated website and rebuild the admin app. In **Page content**, choose About or Contact and add, edit, reorder, or delete text. Use intro or section for headings and paragraphs, and FAQ for expandable questions. On Contact, place a section immediately before FAQ entries to display its heading and text beside them; use display order to arrange both the heading and questions. Content is public plain text; changes appear when visitors reload the page. The homepage story teaser is separate from the About page.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
