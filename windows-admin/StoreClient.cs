@@ -150,6 +150,20 @@ internal sealed class StoreClient : IDisposable
         return url + "/storage/v1/object/public/" + bucket + "/" + Uri.EscapeDataString(objectName);
     }
 
+    public async Task<string> UploadProductImage(ProductImage image)
+    {
+        await EnsureSession();
+        string objectName = Guid.NewGuid().ToString() + image.Extension;
+        using var request = new HttpRequestMessage(HttpMethod.Post, url + "/storage/v1/object/product-images/" + objectName);
+        request.Headers.Add("apikey", key);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = new ByteArrayContent(image.Bytes);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(image.MediaType);
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"Image upload failed ({(int)response.StatusCode}). Check storage setup and permissions.");
+        return url + "/storage/v1/object/public/product-images/" + Uri.EscapeDataString(objectName);
+    }
+
     public Task<string> UploadSlide(string filePath) => UploadImage(filePath, "slides");
     public Task<string> UploadCategory(string filePath) => UploadImage(filePath, "categories");
 

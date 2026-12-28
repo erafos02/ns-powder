@@ -25,7 +25,8 @@ internal static class AdminSearch
                 "Orders" => $"{row["reference_id"]}  {row["customer"]?["fullName"]}",
                 _ => null
             };
-            if (label?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+            var searchable = directory == "Products" ? label + " " + row["product_number"]?.ToString() : label;
+            if (searchable?.Contains(query, StringComparison.OrdinalIgnoreCase) == true && label is not null)
                 results.Add(new AdminSearchResult(directory, id, label, row["page"]?.ToString()));
             if (results.Count == 100) return results;
         }

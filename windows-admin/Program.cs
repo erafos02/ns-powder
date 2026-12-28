@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Globalization;
+using System.Drawing.Drawing2D;
 
 namespace NutrinSports.Admin;
 
@@ -62,7 +63,12 @@ internal sealed class AdminForm : Form
     private readonly PictureBox slidePreview = new() { Width = 300, Height = 120, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Slide image preview" };
     private readonly Bitmap blankThumbnail = new(1, 1);
     private readonly DataGridView products = Grid("Name", "Price", "Status", "Stock");
-    private readonly TextBox name = new(), detail = new(), price = new(), originalPrice = new(), imageUrl = new(), stock = new() { PlaceholderText = "Not recorded" };
+    private readonly TextBox name = new(), productNumber = new() { PlaceholderText = "Product number (optional)" }, detail = new(), price = new(), originalPrice = new(), stock = new() { PlaceholderText = "Not recorded" };
+    private readonly PictureBox productPreview = new() { Width = 105, Height = 105, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Product image preview" };
+    private readonly Label productImageInfo = new() { AutoSize = true, MaximumSize = new Size(300, 0), Tag = "muted", Text = "No image selected" };
+    private ProductImage? selectedProductImage;
+    private string? productImageUrl, uploadedProductImageUrl;
+    private bool productBusy;
     private readonly CheckBox active = new() { Text = "Visible in store", AutoSize = true };
     private Guid? productId;
     private readonly ComboBox productCategory = new() { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -219,7 +225,7 @@ internal sealed class AdminForm : Form
         {
             foreach (var request in editorPreviews.Values) request.Cancel();
             foreach (var grid in listPreviews.Keys.ToArray()) ClearThumbnails(grid);
-            categoryPreview.Image?.Dispose(); slidePreview.Image?.Dispose(); blankThumbnail.Dispose();
+            categoryPreview.Image?.Dispose(); slidePreview.Image?.Dispose(); productPreview.Image?.Dispose(); blankThumbnail.Dispose();
             idleTimer.Stop(); idleTimer.Dispose(); orderAlertTimer.Stop(); orderAlertTimer.Dispose(); Application.RemoveMessageFilter(idleActivity);
             imageLoader.Dispose(); client?.Dispose(); brandLogo?.Dispose(); loginHero?.Dispose();
         };
@@ -520,7 +526,7 @@ internal sealed class AdminForm : Form
             foreach (var (label, path) in searches)
             {
                 var separator = path.IndexOf('?');
-                data[label] = await client.GetAll(path[..separator], path[(separator + 1)..]);
+                data[label] = label == "Products" ? await ProductService.Load(client) : await client.GetAll(path[..separator], path[(separator + 1)..]);
             }
             var results = AdminSearch.Find(query, data);
             if (results.Count == 0) { MessageBox.Show(this, "No matching records found.", "Search", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
@@ -560,6 +566,11 @@ internal sealed class AdminForm : Form
 
     private async Task SignOut(bool idle = false)
     {
+        if (productBusy)
+        {
+            if (!idle) MessageBox.Show(this, "Wait for the product operation to finish.", "Product", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         if (signingOut || (!idle && searching) || (!idle && editorDirty && !ConfirmDiscard())) return;
         if (idle && editorDirty)
             idleDraft = new IdleDraft(url.Text.Trim(), email.Text.Trim(), folder.Text, currentFile, editor.Text);
@@ -570,7 +581,7 @@ internal sealed class AdminForm : Form
         try { if (client is not null) await client.SignOutCurrent(); }
         catch { message = "Signed out locally. The server session could not be revoked; its access token may remain valid until expiry."; }
         foreach (var grid in listPreviews.Keys.ToArray()) ClearThumbnails(grid);
-        SetEditorPreview(categoryPreview, "categories", null); SetEditorPreview(slidePreview, "slides", null);
+        SetEditorPreview(categoryPreview, "categories", null); SetEditorPreview(slidePreview, "slides", null); ResetProductImage();
         client?.Dispose(); client = null; tabs.Enabled = false; orderAlert.Text = "New orders: —"; orderAlert.Enabled = false;
         foreach (var grid in new[] { products, categories, slides, orders, contentRows, methodRows }) grid.Rows.Clear();
         orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; editorDirty = false;
@@ -823,70 +834,167 @@ internal sealed class AdminForm : Form
 
     private TabPage ProductsTab()
     {
-        var tab = new TabPage("Products");
-        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650 };
+        var tab = new TabPage("Products") { Padding = new Padding(24, 22, 24, 22) };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650, SplitterWidth = 20 };
         var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadProducts)));
         controls.Controls.Add(Button("New product", (_, _) => { products.ClearSelection(); ClearProduct(); }));
-        var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"), 6);
+        var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"), 6, productLayout: true);
         directories[products] = directory;
         AddRowActions(products, DeleteProduct);
-        var edit = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) , Tag = "card" };
-        edit.Controls.Add(new Label { Text = "Edit Product Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
-        detail.Multiline = true; detail.Height = 64; detail.ScrollBars = ScrollBars.Vertical;
-        Field(edit, "Product name", name); Field(edit, "Description", detail); Field(edit, "Price (INR)", price);
-        Field(edit, "Original price (optional)", originalPrice); Field(edit, "Stock quantity (optional)", stock); Field(edit, "Image URL (optional)", imageUrl); Field(edit, "Category", productCategory); edit.Controls.Add(active);
-        edit.Controls.Add(Button("Save product", async (_, _) => await Run(SaveProduct)));
-        edit.Controls.Add(Button("Delete product", async (_, _) => await Run(DeleteProduct)));
-        edit.Controls.Add(new Label { Text = "Recorded stock does not change checkout. Products used in orders cannot be deleted; hide them instead.", Width = 340, Height = 55 });
-        products.SelectionChanged += (_, _) => SelectProduct();
-        split.Panel1.Controls.Add(directory); split.Panel2.Controls.Add(edit); tab.Controls.Add(split); return tab;
+        ConfigureProductGrid(products);
+        products.Columns[0].HeaderText = "PRODUCT NAME"; products.Columns[0].FillWeight = 200;
+        products.Columns[1].HeaderText = "PRICE (INR)"; products.Columns[2].HeaderText = "STATUS"; products.Columns[3].HeaderText = "STOCK";
+        var edit = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Tag = "card" };
+        var form = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Tag = "card" };
+        form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        ProductSpan(form, new Label { Text = "Edit Product Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
+        detail.Multiline = true; detail.Height = 65; detail.ScrollBars = ScrollBars.Vertical;
+        ProductField(form, "Product Name", name); ProductField(form, "Product Number", productNumber); ProductField(form, "Description", detail);
+        ProductPair(form, "Price (INR)", price, "Original Price (Optional)", originalPrice);
+        ProductField(form, "Stock Quantity (Optional)", stock);
+        ProductSpan(form, new Label { Text = "Product Image (Optional)", AutoSize = true, Margin = new Padding(3, 10, 3, 4) });
+        var imageBlock = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "card", Margin = new Padding(3, 0, 3, 4) };
+        imageBlock.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115)); imageBlock.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var imageControls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Tag = "card" };
+        imageControls.Controls.Add(productImageInfo);
+        imageControls.Controls.Add(new Label { Text = "Recommended: 1200 × 1200 px (square)\nJPG, PNG or WebP • Max 10 MB • Up to 16 MP\nImages fit without cropping.", AutoSize = true, MaximumSize = new Size(330, 0), Tag = "muted", Margin = new Padding(3, 4, 3, 5) });
+        var imageButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Tag = "card" };
+        imageButtons.Controls.Add(Button("Choose Image", async (_, _) => await Run(ChooseProductImage)));
+        imageButtons.Controls.Add(Button("Remove Image", (_, _) => ResetProductImage()));
+        imageControls.Controls.Add(imageButtons);
+        imageBlock.Controls.Add(productPreview, 0, 0); imageBlock.Controls.Add(imageControls, 1, 0); ProductSpan(form, imageBlock);
+        ProductField(form, "Category", productCategory); ProductSpan(form, active);
+        var save = Button("Save Product", async (_, _) => await Run(SaveProduct));
+        var delete = Button("Delete Product", async (_, _) => await Run(DeleteProduct));
+        save.Dock = DockStyle.Fill; delete.Dock = DockStyle.Fill; save.Height = delete.Height = 40;
+        int buttonRow = form.RowCount++; form.RowStyles.Add(new RowStyle(SizeType.AutoSize)); form.Controls.Add(save, 0, buttonRow); form.Controls.Add(delete, 1, buttonRow);
+        ProductSpan(form, new Label { Text = "Products used in orders cannot be deleted. Hide them instead. Recorded stock does not change checkout.", AutoSize = true, MaximumSize = new Size(430, 0), Tag = "muted", Margin = new Padding(3, 6, 3, 3) });
+        edit.Controls.Add(form); products.SelectionChanged += (_, _) => SelectProduct();
+        var listCard = new ProductCardPanel(); listCard.Controls.Add(directory);
+        var editCard = new ProductCardPanel(); editCard.Controls.Add(edit);
+        split.Panel1.Controls.Add(listCard); split.Panel2.Controls.Add(editCard); tab.Controls.Add(split); return tab;
+    }
+    private static void ConfigureProductGrid(DataGridView grid)
+    {
+        grid.CellPainting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.Graphics is null) return;
+            string column = grid.Columns[e.ColumnIndex].Name;
+            if (column is "edit_action" or "delete_action")
+            {
+                e.PaintBackground(e.CellBounds, true);
+                using var iconFont = new Font("Segoe MDL2 Assets", 11F);
+                TextRenderer.DrawText(e.Graphics, column == "edit_action" ? "\uE70F" : "\uE74D", iconFont, e.CellBounds,
+                    Color.FromArgb(173, 173, 183), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                e.Handled = true; return;
+            }
+            if (e.ColumnIndex != 2 || e.Value is not string status) return;
+            e.PaintBackground(e.CellBounds, true);
+            bool visible = status == "Active";
+            var chip = new Rectangle(e.CellBounds.Left + 8, e.CellBounds.Top + (e.CellBounds.Height - 22) / 2, Math.Min(76, Math.Max(34, e.CellBounds.Width - 16)), 22);
+            using var shape = new GraphicsPath();
+            shape.AddArc(chip.Left, chip.Top, chip.Height, chip.Height, 90, 180);
+            shape.AddArc(chip.Right - chip.Height, chip.Top, chip.Height, chip.Height, 270, 180); shape.CloseFigure();
+            var fillColor = visible ? Color.FromArgb(24, 55, 40) : Color.FromArgb(42, 43, 51);
+            var textColor = visible ? Color.FromArgb(92, 207, 139) : Color.FromArgb(170, 173, 185);
+            using var brush = new SolidBrush(fillColor); using var border = new Pen(visible ? Color.FromArgb(40, 95, 62) : Color.FromArgb(67, 68, 77));
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; e.Graphics.FillPath(brush, shape); e.Graphics.DrawPath(border, shape);
+            TextRenderer.DrawText(e.Graphics, "● " + status, e.CellStyle?.Font ?? grid.Font, chip, textColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            e.Handled = true;
+        };
+    }
+    private static void ProductSpan(TableLayoutPanel form, Control control)
+    {
+        int row = form.RowCount++; form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        form.Controls.Add(control, 0, row); form.SetColumnSpan(control, 2);
+    }
+    private static void ProductField(TableLayoutPanel form, string label, Control input)
+    {
+        ProductSpan(form, new Label { Text = label, AutoSize = true, Margin = new Padding(3, 9, 3, 3) });
+        input.Dock = DockStyle.Fill; ProductSpan(form, input);
+    }
+    private static void ProductPair(TableLayoutPanel form, string firstLabel, Control first, string secondLabel, Control second)
+    {
+        int labelRow = form.RowCount++; form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        form.Controls.Add(new Label { Text = firstLabel, AutoSize = true, Margin = new Padding(3, 9, 3, 3) }, 0, labelRow);
+        form.Controls.Add(new Label { Text = secondLabel, AutoSize = true, Margin = new Padding(3, 9, 3, 3) }, 1, labelRow);
+        int inputRow = form.RowCount++; form.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        first.Dock = DockStyle.Fill; second.Dock = DockStyle.Fill; form.Controls.Add(first, 0, inputRow); form.Controls.Add(second, 1, inputRow);
     }
     private async Task LoadProducts()
     {
-        var rows = await client!.GetAll("products", "select=*&order=name.asc,id.asc");
+        var rows = await ProductService.Load(client!);
         products.Rows.Clear();
         foreach (var p in rows)
         {
-            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", ((bool?)p["active"] == true ? "Visible" : "Hidden"), p["stock_quantity"]?.ToString() ?? "—");
+            int index = products.Rows.Add(p["name"]?.ToString() ?? "", p["price"]?.ToString() ?? "", ((bool?)p["active"] == true ? "Active" : "Inactive"), p["stock_quantity"]?.ToString() is { } count ? count + " units" : "—");
             products.Rows[index].Tag = p;
         }
         products.ClearSelection(); ClearProduct(); directories[products].RefreshRows();
     }
     private void ClearProduct()
     {
-        productId = null; name.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); imageUrl.Clear(); stock.Clear(); productCategory.SelectedIndex = 0; active.Checked = false;
+        productId = null; name.Clear(); productNumber.Clear(); detail.Clear(); price.Clear(); originalPrice.Clear(); stock.Clear();
+        ResetProductImage(); productCategory.SelectedIndex = 0; active.Checked = false;
     }
     private void SelectProduct()
     {
         if (products.SelectedRows.Count != 1 || products.SelectedRows[0].Tag is not JsonObject p) return;
-        productId = Guid.Parse(p["id"]!.ToString()); name.Text = p["name"]?.ToString(); detail.Text = p["detail"]?.ToString();
-        price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); imageUrl.Text = p["image_url"]?.ToString(); stock.Text = p["stock_quantity"]?.ToString();
+        productId = Guid.Parse(p["id"]!.ToString()); name.Text = p["name"]?.ToString(); productNumber.Text = p["product_number"]?.ToString(); detail.Text = p["detail"]?.ToString();
+        price.Text = p["price"]?.ToString(); originalPrice.Text = p["original_price"]?.ToString(); stock.Text = p["stock_quantity"]?.ToString();
         var selectedCategory = p["category_id"]?.ToString();
         productCategory.SelectedIndex = Math.Max(0, productCategory.Items.Cast<CategoryChoice>().ToList().FindIndex(c => c.Id == selectedCategory));
         active.Checked = (bool?)p["active"] ?? false;
+        ResetProductImage(); productImageUrl = p["image_url"]?.ToString();
+        if (string.IsNullOrWhiteSpace(productImageUrl)) return;
+        productImageInfo.Text = "Existing product image";
+        if (Uri.TryCreate(productImageUrl, UriKind.Absolute, out var image) && image.Scheme is "https" or "http")
+        {
+            var source = new CancellationTokenSource(); editorPreviews[productPreview] = source;
+            _ = LoadEditorPreview(productPreview, image.ToString(), false, source.Token);
+        }
+        else productImageInfo.Text = "Existing image (preview unavailable)";
+    }
+    private void ResetProductImage()
+    {
+        if (editorPreviews.Remove(productPreview, out var old)) { old.Cancel(); old.Dispose(); }
+        productPreview.Image?.Dispose(); productPreview.Image = null;
+        selectedProductImage = null; uploadedProductImageUrl = null; productImageUrl = null; productImageInfo.Text = "No image selected";
+    }
+    private async Task ChooseProductImage()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.webp", Title = "Choose product image" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        productBusy = true; tabs.Enabled = false;
+        try
+        {
+            var image = await ProductImage.ReadAsync(dialog.FileName);
+            if (editorPreviews.Remove(productPreview, out var old)) { old.Cancel(); old.Dispose(); }
+            using var stream = new MemoryStream(image.PreviewPng); using var decoded = Image.FromStream(stream);
+            var preview = new Bitmap(decoded); productPreview.Image?.Dispose(); productPreview.Image = preview;
+            selectedProductImage = image; uploadedProductImageUrl = null;
+            productImageInfo.Text = $"{Path.GetFileName(dialog.FileName)}\n{image.Width} × {image.Height} px";
+        }
+        finally { productBusy = false; tabs.Enabled = client is not null; }
     }
     private async Task SaveProduct()
     {
-        if (string.IsNullOrWhiteSpace(name.Text) || name.Text.Trim().Length > 150) throw new ArgumentException("Product name must contain 1–150 characters.");
-        if (!decimal.TryParse(price.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || amount < 0) throw new ArgumentException("Enter a valid price, for example 999.50.");
-        decimal? original = null;
-        if (!string.IsNullOrWhiteSpace(originalPrice.Text))
+        var input = ProductInput.Create(name.Text, productNumber.Text, detail.Text, price.Text, originalPrice.Text, stock.Text,
+            productImageUrl, (productCategory.SelectedItem as CategoryChoice)?.Id, active.Checked);
+        productBusy = true; tabs.Enabled = false;
+        try
         {
-            if (!decimal.TryParse(originalPrice.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) || parsed < amount) throw new ArgumentException("Original price must be at least the price.");
-            original = parsed;
+            if (selectedProductImage is not null)
+            {
+                uploadedProductImageUrl ??= await client!.UploadProductImage(selectedProductImage);
+                input = input with { ImageUrl = uploadedProductImageUrl };
+            }
+            await ProductService.Save(client!, productId, input);
+            await LoadProducts();
         }
-        int? quantity = null;
-        if (!string.IsNullOrWhiteSpace(stock.Text))
-        {
-            if (!int.TryParse(stock.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStock) || parsedStock < 0)
-                throw new ArgumentException("Stock must be a non-negative whole number, or empty if not recorded.");
-            quantity = parsedStock;
-        }
-        var payload = new { name = name.Text.Trim(), detail = detail.Text, price = amount, original_price = original, stock_quantity = quantity, image_url = string.IsNullOrWhiteSpace(imageUrl.Text) ? null : imageUrl.Text.Trim(), category_id = (productCategory.SelectedItem as CategoryChoice)?.Id, active = active.Checked };
-        var result = await client!.Request(productId.HasValue ? $"/rest/v1/products?id=eq.{productId}" : "/rest/v1/products", productId.HasValue ? HttpMethod.Patch : HttpMethod.Post, payload, true) as JsonArray;
-        if (result?.Count != 1) throw new InvalidOperationException("Product was not saved. Refresh and try again.");
-        await LoadProducts();
+        finally { productBusy = false; tabs.Enabled = client is not null; }
     }
     private async Task DeleteProduct()
     {

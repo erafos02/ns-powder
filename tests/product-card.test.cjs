@@ -24,3 +24,14 @@ test('sale badge reflects the actual discount on both product listings', () => {
   assert.equal(home['.discount-badge'].hidden, false);
   assert.equal(render({ ...product, originalPrice: null })['.discount-badge'], undefined);
 });
+
+test('product images use the saved URL on both listings and retain legacy images', () => {
+  const product = { id: 'p', name: 'Whey', detail: '', price: 80, image_url: 'https://example.test/storage/v1/object/public/product-images/item.png' };
+  for (const productsPage of [true, false]) {
+    const nodes = render(product, productsPage);
+    assert.equal(nodes['.catalog-image'].src, product.image_url);
+    assert.equal(nodes['.catalog-image'].alt, 'Whey');
+    assert.equal(render({ ...product, image_url: 'legacy.png' }, productsPage)['.catalog-image'].src, 'legacy.png');
+    assert.equal(render({ ...product, image_url: null }, productsPage)['.catalog-image'].removed, true);
+  }
+});
