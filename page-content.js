@@ -5,6 +5,7 @@
   const status = page.querySelector('.page-content-status');
   const container = page.querySelector('.page-content-blocks');
   const name = page.dataset.contentPage;
+  const contactMethods = page.querySelector('.contact-methods');
   if (name !== 'about' && name !== 'contact') return;
   try {
     const entries = [];
@@ -26,8 +27,12 @@
       block.append(heading, body);
       return block;
     });
+    if (contactMethods) {
+      const firstNonIntro = entries.findIndex(entry => entry.kind !== 'intro');
+      blocks.splice(firstNonIntro < 0 ? blocks.length : firstNonIntro, 0, contactMethods);
+    }
     container.replaceChildren(...blocks);
-    status.textContent = blocks.length ? '' : 'No content has been added yet.';
+    status.textContent = entries.length ? '' : 'No content has been added yet.';
   } catch {
     status.textContent = 'Content is unavailable right now. Please try again later.';
   }

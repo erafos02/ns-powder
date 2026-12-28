@@ -82,6 +82,14 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 - **Page content:** apply `supabase/migrations/20261227000006_page_content.sql` once after the store and admin migrations, then deploy the updated website and rebuild the admin app. In **Page content**, choose About or Contact and add, edit, reorder, or delete text. Use intro or section for headings and paragraphs, and FAQ for expandable questions. Content is public plain text; changes appear when visitors reload the page. The homepage story teaser is separate from the About page.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0238f39fce254edc6c09b2bf6c92e8173123b41b1c3bbfcfd07d1793180df7b7 -->
+
+- **Contact methods:** run `supabase/migrations/20261227000007_contact_methods.sql` once after the store admin migration, then deploy the website and rebuild the admin app. In **Contact methods**, add, edit, hide, reorder, or delete cards. Set the icon, heading, description, contact detail, optional badge and note, button text, and an HTTPS or `mailto:` link. For WhatsApp use `https://wa.me/` followed by the full number; for email use `mailto:` followed by the address. Add real contact information before making cards visible. The intro and FAQ text remains editable under **Page content**.
+
 - **Website files:** choose the local repository folder, select a file, edit and save. Open folder gives access to assets and other files. Review changes and deploy the website through your hosting provider for them to appear online.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
