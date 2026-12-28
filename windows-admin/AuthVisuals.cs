@@ -80,9 +80,10 @@ internal sealed class AuthHero(Image? reference, Image? logo) : Control
             for (int x = 0; x < Width; x += 56) g.DrawLine(grid, x, 0, x, Height);
             for (int y = 0; y < Height; y += 56) g.DrawLine(grid, 0, y, Width, y);
         }
-        float scale = Math.Min((float)Width / reference.Width, Math.Max(0.1f, (Height - 145f) / reference.Height));
-        float imageWidth = reference.Width * scale, imageHeight = reference.Height * scale;
-        g.DrawImage(reference, new RectangleF(0, 0, imageWidth, imageHeight));
+        float scale = Math.Min((float)Width / reference.Width, Math.Max(0.1f, (Height - 40f) / reference.Height));
+        float artworkHeight = Math.Min(450, reference.Height);
+        g.DrawImage(reference, new RectangleF(0, 0, reference.Width * scale, artworkHeight * scale),
+            new RectangleF(0, 0, reference.Width, artworkHeight), GraphicsUnit.Pixel);
         // Keep the application's existing logo rather than substituting an asset from the reference.
         if (logo is not null)
         {
@@ -91,30 +92,9 @@ internal sealed class AuthHero(Image? reference, Image? logo) : Control
             g.FillRectangle(backing, logoArea);
             g.DrawImage(logo, logoArea);
         }
-        using var small = new Font("Segoe UI", Math.Max(9, 10 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
-        using var heading = new Font("Segoe UI", Math.Max(9, 10 * scale), FontStyle.Bold, GraphicsUnit.Pixel);
-        using var white = new SolidBrush(Color.White);
+        using var body = new Font("Segoe UI", Math.Max(12, 16 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
         using var muted = new SolidBrush(AuthVisuals.Muted);
-        using var fill = new SolidBrush(Color.FromArgb(225, 34, 34, 38));
-        using var border = new Pen(AuthVisuals.Border);
-        float left = 44 * scale, annotationY = imageHeight + 5;
-        g.DrawString("Analytics is not available in this version.", small, muted, left, annotationY);
-        int badgeY = (int)(annotationY + 21 * scale);
-        int badgeWidth = (int)(174 * scale), badgeHeight = (int)(50 * scale);
-        if (badgeWidth > 20 && badgeHeight > 20)
-        {
-            int firstX = (int)left, secondX = (int)(left + 184 * scale);
-            using (var first = AuthVisuals.Rounded(new Rectangle(firstX, badgeY, badgeWidth, badgeHeight), 7)) { g.FillPath(fill, first); g.DrawPath(border, first); }
-            using (var second = AuthVisuals.Rounded(new Rectangle(secondX, badgeY, badgeWidth, badgeHeight), 7)) { g.FillPath(fill, second); g.DrawPath(border, second); }
-            g.DrawString("Active Orders", heading, white, firstX + 9 * scale, badgeY + 7 * scale);
-            g.DrawString("Live · not checked", small, muted, firstX + 9 * scale, badgeY + 25 * scale);
-            g.DrawString("Authorized Access Only", heading, white, secondX + 9 * scale, badgeY + 7 * scale);
-            g.DrawString("System Online · not checked", small, muted, secondX + 9 * scale, badgeY + 25 * scale);
-        }
-        string version = typeof(AuthHero).Assembly.GetName().Version?.ToString(3) ?? "unknown";
-        float footerY = Math.Max(badgeY + badgeHeight + 8, Height - 38);
-        g.DrawString("POWERED BY NUTRINSPORTS TECH // v2.4.1 (design reference)", small, muted, left, footerY);
-        g.DrawString($"App version: v{version}", small, muted, left, footerY + 15);
+        g.DrawString("The central administration portal for inventory,\norders, and store management.", body, muted, 44 * scale, 461 * scale);
     }
 }
 
@@ -182,26 +162,6 @@ internal sealed class AuthInputIcon(string kind) : Control
         {
             g.DrawArc(pen, 9, 4, 9, 12, 180, 180); g.DrawRectangle(pen, 7, 11, 13, 9);
         }
-    }
-}
-
-internal sealed class AuthMfaStatus : Control
-{
-    public AuthMfaStatus()
-    {
-        Width = 360; Height = 42; Tag = "card"; AccessibleRole = AccessibleRole.StaticText;
-        AccessibleName = "Two-Factor Auth Enabled"; AccessibleDescription = "Status unknown before sign-in.";
-    }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var track = AuthVisuals.Rounded(new Rectangle(2, 5, 18, 11), 5);
-        using var fill = new SolidBrush(Color.FromArgb(45, 45, 52)); using var border = new Pen(AuthVisuals.Border);
-        using var dot = new SolidBrush(AuthVisuals.Muted); using var text = new SolidBrush(AuthVisuals.Muted);
-        using var font = new Font("Segoe UI", 10, FontStyle.Regular, GraphicsUnit.Pixel);
-        e.Graphics.FillPath(fill, track); e.Graphics.DrawPath(border, track); e.Graphics.FillEllipse(dot, 5, 7, 7, 7);
-        e.Graphics.DrawString("Two-Factor Auth Enabled", font, text, 27, 3);
-        e.Graphics.DrawString("Status unknown before sign-in", font, text, 27, 20);
     }
 }
 

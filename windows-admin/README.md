@@ -31,7 +31,13 @@ The Windows app manages Supabase products and orders and edits the website sourc
 
 <!-- coderabbit-ai-generated-section:v1:9ae305e8250aa872828c169e8cff195f2840d7449e4f7055e595864a276043d3 -->
 
-4. Start the app and enter the project URL, **public anon key**, administrator email and password. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration. The sign-in screen does not verify 2FA, order status, system availability, or the session cipher before authentication; its indicators show these as unknown. The app does not currently include analytics.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b4bcd322af07f294931ff0b423c25782169e37fdcaeaf251a9934b150f42ddb9 -->
+
+4. Start the app and enter the project URL, **public anon key**, administrator email and password. The URL and anon key are masked on screen and have no reveal control; the password can be shown if needed. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

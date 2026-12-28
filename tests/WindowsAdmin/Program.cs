@@ -9,6 +9,9 @@ static void Check(bool condition, string message) { if (!condition) throw new Ex
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
+Check(SignInFieldPolicy.MaskInitially("Supabase URL") && SignInFieldPolicy.MaskInitially("Anon Key") && SignInFieldPolicy.MaskInitially("Password"), "URL, anon key and password must start masked.");
+Check(!SignInFieldPolicy.CanReveal("Supabase URL") && !SignInFieldPolicy.CanReveal("Anon Key") && SignInFieldPolicy.CanReveal("Password"), "Only the password may have a reveal control.");
+
 Check(RecoveryCodeLogic.IsValid("123456") && RecoveryCodeLogic.IsValid("12345678") && RecoveryCodeLogic.IsValid("1234567890"), "Recovery must accept codes of six through ten digits.");
 Check(!RecoveryCodeLogic.IsValid("12345") && !RecoveryCodeLogic.IsValid("12345678901") && !RecoveryCodeLogic.IsValid("12345a"), "Invalid recovery codes must be rejected.");
 Check(RecoveryCodeLogic.DigitsForSlot("12 34-56", 0) == "123456" && RecoveryCodeLogic.DigitsForSlot("123456", 8) == "12", "Pasted codes must fit the remaining slots.");
