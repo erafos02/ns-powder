@@ -13,12 +13,14 @@ function render(product, productsPage = true) {
   return nodes;
 }
 
-test('sale badge reflects the actual discount on the products page', () => {
+test('sale badge reflects the actual discount on both product listings', () => {
   const product = { id: 'p', name: 'Protein', detail: '', price: 80, originalPrice: 100, image_url: 'protein.png' };
   const sale = render(product);
   assert.equal(sale['.discount-badge'].textContent, '20% OFF');
   assert.equal(sale['.discount-badge'].hidden, false);
   assert.equal(sale.del.textContent, '₹100');
-  assert.equal(render(product, false)['.discount-badge'].hidden, true);
+  const home = render(product, false);
+  assert.equal(home['.discount-badge'].textContent, '20% OFF');
+  assert.equal(home['.discount-badge'].hidden, false);
   assert.equal(render({ ...product, originalPrice: null })['.discount-badge'], undefined);
 });

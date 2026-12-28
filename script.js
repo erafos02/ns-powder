@@ -23,7 +23,7 @@ function renderProduct(product) {
   if (product.originalPrice && product.originalPrice > product.price) {
     const discount = Math.floor((product.originalPrice - product.price) / product.originalPrice * 100);
     const badge = card.querySelector('.discount-badge');
-    if (discount > 0 && document.querySelector('.products-page')) { badge.textContent = `${discount}% OFF`; badge.hidden = false; }
+    if (discount > 0) { badge.textContent = `${discount}% OFF`; badge.hidden = false; }
     card.querySelector('del').textContent = money(product.originalPrice);
     card.querySelector('.savings').textContent = `You save ${money(product.originalPrice - product.price)}`;
   }
