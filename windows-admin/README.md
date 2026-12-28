@@ -51,7 +51,27 @@ If you see `dotnet is not recognized` when running `dotnet publish` directly, in
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:409583fb14a83d870712dba1ce48971130d77e69947737d92f95bc4f0e0d9ac2 -->
+
+## Two-factor authentication
+
+Before using this version, apply `supabase/migrations/20261227000008_admin_mfa.sql` after the earlier migrations. This requires an AAL2 session for store administrators who have a verified factor; older admin clients cannot manage store data after enrollment. Enable TOTP enrollment and verification in Supabase Auth settings. Deploy the recovery function with `supabase functions deploy admin-mfa-recovery --no-verify-jwt`; it verifies the administrator password and email OTP itself before using its server-only service key. Configure Supabase email delivery and the Magic Link email template to include `{{ .Token }}` so the user can enter the code in the app. Never put the service-role key in the app.
+
+After signing in, use **Settings → Enable Google Authenticator** and enter the displayed setup key in the authenticator app. Verify its six-digit code to finish. Future sign-ins require a fresh code. Until setup is complete, the app warns that the account has no authenticator.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b460aeacbf80fd5d4df7db88ca7812d8383c093e70c9b1d46d157df94b779a31 -->
+
+If the authenticator is lost, enter the URL, public anon key, administrator email and password, select encrypted local sign-in, and choose **Lost authenticator? Recover by email**. A valid email code removes that account's TOTP factors and revokes existing sessions. Previously issued access tokens can remain valid until they expire. Sign in again and enroll a new authenticator. Recovery is limited to five requests per 15 minutes per account. Email recovery means access to both the password and email can disable the second factor.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Use
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - **Products:** create, edit, hide, or delete products. Products referenced by orders cannot be deleted; hide them instead. Enter prices using a period for decimals. Image URLs must be accessible to storefront visitors.
 <!-- coderabbit-ai-generated:v1 -->

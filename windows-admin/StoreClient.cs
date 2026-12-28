@@ -12,6 +12,7 @@ internal sealed class StoreClient : IDisposable
     private readonly string url, key;
     private string accessToken = "", refreshToken = "";
     private DateTimeOffset expiresAt;
+    public bool HasVerifiedAuthenticator { get; private set; }
 
     public StoreClient(string url, string key, HttpMessageHandler? handler = null)
     {
@@ -50,12 +51,68 @@ internal sealed class StoreClient : IDisposable
         expiresAt = DateTimeOffset.UtcNow.AddSeconds((int?)session?["expires_in"] ?? 3600);
     }
 
-    public async Task Login(string email, string password)
+    public async Task Login(string email, string password, Func<Task<string?>>? requestMfaCode = null)
     {
         SetSession(await Send("/auth/v1/token?grant_type=password", HttpMethod.Post, new { email, password }, false));
+        var factors = await GetFactors();
+        var verified = factors.Where(f => f["status"]?.ToString() == "verified").ToList();
+        HasVerifiedAuthenticator = verified.Any(f => f["factor_type"]?.ToString() == "totp");
+        if (verified.Count > 0)
+        {
+            var totp = verified.FirstOrDefault(f => f["factor_type"]?.ToString() == "totp")
+                ?? throw new InvalidOperationException("This account uses an unsupported second factor.");
+            var code = requestMfaCode is null ? null : await requestMfaCode();
+            if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("Authenticator verification is required.");
+            await VerifyFactor(totp["id"]?.ToString() ?? throw new InvalidOperationException("Invalid authenticator factor."), code);
+        }
+        try
+        {
+            if ((bool?)(await Request("/rest/v1/rpc/admin_mfa_policy_ready", HttpMethod.Post, new { })) != true)
+                throw new InvalidOperationException();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException("Could not verify the admin 2FA policy. Apply the admin 2FA migration and check your connection.", ex);
+        }
         if ((bool?)(await Request("/rest/v1/rpc/is_store_admin", HttpMethod.Post, new { })) != true)
             throw new InvalidOperationException("This account is not a store administrator. Check the setup instructions.");
     }
+
+    public async Task<List<JsonObject>> GetFactors()
+    {
+        var user = await Request("/auth/v1/user", HttpMethod.Get) as JsonObject
+            ?? throw new InvalidOperationException("Could not check authenticator status.");
+        if (user["factors"] is null) return [];
+        if (user["factors"] is not JsonArray factors) throw new InvalidOperationException("Could not check authenticator status.");
+        return factors.Select(f => f as JsonObject ?? throw new InvalidOperationException("Invalid authenticator factor.")).ToList();
+    }
+
+    public async Task<(string Id, string Secret)> EnrollTotp()
+    {
+        var factor = await Request("/auth/v1/factors", HttpMethod.Post,
+            new { factor_type = "totp", friendly_name = "NutrinSports Admin", issuer = "NutrinSports" });
+        return (factor?["id"]?.ToString() ?? throw new InvalidOperationException("Could not set up authenticator."),
+            factor?["totp"]?["secret"]?.ToString() ?? throw new InvalidOperationException("Could not set up authenticator."));
+    }
+
+    public async Task VerifyFactor(string factorId, string code)
+    {
+        if (!Guid.TryParse(factorId, out var id) || code.Length != 6 || !code.All(char.IsAsciiDigit))
+            throw new ArgumentException("Enter the six-digit authenticator code.");
+        var challenge = await Request($"/auth/v1/factors/{id}/challenge", HttpMethod.Post, new { });
+        var challengeId = challenge?["id"]?.ToString() ?? throw new InvalidOperationException("Could not start authenticator verification.");
+        SetSession(await Request($"/auth/v1/factors/{id}/verify", HttpMethod.Post, new { challenge_id = challengeId, code }));
+        HasVerifiedAuthenticator = true;
+    }
+
+    public Task<JsonNode?> DeleteFactor(string factorId)
+    {
+        if (!Guid.TryParse(factorId, out var id)) throw new ArgumentException("Invalid authenticator factor.");
+        return Request($"/auth/v1/factors/{id}", HttpMethod.Delete);
+    }
+
+    public Task<JsonNode?> RecoverMfa(string action, string email, string password, string? code = null) =>
+        Send("/functions/v1/admin-mfa-recovery", HttpMethod.Post, new { action, email, password, code }, false);
 
     private async Task EnsureSession()
     {
