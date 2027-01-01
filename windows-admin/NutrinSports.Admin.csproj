@@ -11,6 +11,10 @@
     <AssemblyName>NutrinSports.Admin</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="AdminLogin.cs;AdminSearch.cs;AuthenticatorSetup.cs;ContactMethodService.cs;CredentialStore.cs;DirectoryLogic.cs;IdleDraft.cs;IdleSession.cs;ImagePreviewDecoder.cs;OrderSummary.cs;PageContentService.cs;PasswordPolicy.cs;ProductImage.cs;ProductService.cs;RecoveryCodeLogic.cs;SignInFieldPolicy.cs;StoreClient.cs;core/**/*.cs" />
+    <ProjectReference Include="core/NutrinSports.Admin.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="../assets/nutrinsports-logo.png" LogicalName="NutrinSports.Admin.Logo.png" />
     <EmbeddedResource Include="../assets/training.jpg" LogicalName="NutrinSports.Admin.Training.jpg" />
     <EmbeddedResource Include="../assets/admin-signin-hero.png" LogicalName="NutrinSports.Admin.SignInHero.png" />

@@ -6,23 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../windows-admin/ProductImage.cs" Link="ProductImage.cs" />
-    <Compile Include="../../windows-admin/ProductService.cs" Link="ProductService.cs" />
-    <Compile Include="../../windows-admin/AdminSearch.cs" Link="AdminSearch.cs" />
-    <Compile Include="../../windows-admin/IdleDraft.cs" Link="IdleDraft.cs" />
-    <Compile Include="../../windows-admin/IdleSession.cs" Link="IdleSession.cs" />
-    <Compile Include="../../windows-admin/PasswordPolicy.cs" Link="PasswordPolicy.cs" />
-    <Compile Include="../../windows-admin/ImagePreviewDecoder.cs" Link="ImagePreviewDecoder.cs" />
-    <Compile Include="../../windows-admin/DirectoryLogic.cs" Link="DirectoryLogic.cs" />
-    <Compile Include="../../windows-admin/OrderSummary.cs" Link="OrderSummary.cs" />
-    <Compile Include="../../windows-admin/StoreClient.cs" Link="StoreClient.cs" />
-    <Compile Include="../../windows-admin/AdminLogin.cs" Link="AdminLogin.cs" />
-    <Compile Include="../../windows-admin/AuthenticatorSetup.cs" Link="AuthenticatorSetup.cs" />
-    <Compile Include="../../windows-admin/CredentialStore.cs" Link="CredentialStore.cs" />
-    <Compile Include="../../windows-admin/RecoveryCodeLogic.cs" Link="RecoveryCodeLogic.cs" />
-    <Compile Include="../../windows-admin/SignInFieldPolicy.cs" Link="SignInFieldPolicy.cs" />
-    <Compile Include="../../windows-admin/PageContentService.cs" Link="PageContentService.cs" />
-    <Compile Include="../../windows-admin/ContactMethodService.cs" Link="ContactMethodService.cs" />
+    <ProjectReference Include="../../windows-admin/core/NutrinSports.Admin.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.10.0" />

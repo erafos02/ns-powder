@@ -1,6 +1,8 @@
 node_modules/
 windows-admin/bin/
 windows-admin/obj/
+windows-admin/core/bin/
+windows-admin/core/obj/
 windows-admin/publish/
 tests/WindowsAdmin/bin/
 tests/WindowsAdmin/obj/
