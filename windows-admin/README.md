@@ -47,7 +47,17 @@ The Windows app manages Supabase products and orders and edits the website sourc
 
 <!-- coderabbit-ai-generated-section:v1:6bd621950e6aec7a80374918222926f5a1920a8e0c38a46b2be24a357ebb73a5 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4ca4e908ef0c8206eb68ba58a57f9e3f99d94173903d888d83a6952964b00d4b -->
+
+## UI migration status
+
+The current admin UI uses Windows Forms. Shared C# services for authentication, catalog, and other admin operations are in the `core` project and remain used by the existing app. The WinUI 3 UI and its Windows build have not yet been completed. Validate the replacement on Windows, including sign-in, MFA, recovery, and admin workflows, before distributing it.
+
 ## Build on Windows
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Download the repository version containing the `windows-admin` folder, extract it, and open PowerShell in that repository folder. Run:
 

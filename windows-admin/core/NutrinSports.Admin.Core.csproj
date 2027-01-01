@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>NutrinSports.Admin.Core</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../AdminLogin.cs" Link="AdminLogin.cs" />
+    <Compile Include="../AdminSearch.cs" Link="AdminSearch.cs" />
+    <Compile Include="../AuthenticatorSetup.cs" Link="AuthenticatorSetup.cs" />
+    <Compile Include="../ContactMethodService.cs" Link="ContactMethodService.cs" />
+    <Compile Include="../CredentialStore.cs" Link="CredentialStore.cs" />
+    <Compile Include="../DirectoryLogic.cs" Link="DirectoryLogic.cs" />
+    <Compile Include="../IdleDraft.cs" Link="IdleDraft.cs" />
+    <Compile Include="../IdleSession.cs" Link="IdleSession.cs" />
+    <Compile Include="../ImagePreviewDecoder.cs" Link="ImagePreviewDecoder.cs" />
+    <Compile Include="../OrderSummary.cs" Link="OrderSummary.cs" />
+    <Compile Include="../PageContentService.cs" Link="PageContentService.cs" />
+    <Compile Include="../PasswordPolicy.cs" Link="PasswordPolicy.cs" />
+    <Compile Include="../ProductImage.cs" Link="ProductImage.cs" />
+    <Compile Include="../ProductService.cs" Link="ProductService.cs" />
+    <Compile Include="../RecoveryCodeLogic.cs" Link="RecoveryCodeLogic.cs" />
+    <Compile Include="../SignInFieldPolicy.cs" Link="SignInFieldPolicy.cs" />
+    <Compile Include="../StoreClient.cs" Link="StoreClient.cs" />
+    <Compile Include="AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+</Project>
