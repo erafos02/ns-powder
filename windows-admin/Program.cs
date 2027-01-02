@@ -790,31 +790,19 @@ internal sealed class AdminForm : Form
 
     private TabPage SecurityTab()
     {
-        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24), Tag = "card" };
-        panel.Controls.Add(new Label { Text = "Security Settings", AutoSize = true, Font = new Font("Segoe UI", 16F, FontStyle.Bold) });
-        panel.Controls.Add(new Label { Text = "Manage administrator authentication.", AutoSize = true, Tag = "muted", Margin = new Padding(3, 4, 3, 18) });
-        panel.Controls.Add(new Label { Text = "TWO-FACTOR AUTHENTICATION (2FA)", AutoSize = true, Tag = "accent", Font = new Font("Segoe UI", 15F, FontStyle.Bold) });
-        panel.Controls.Add(securityStatus);
-        panel.Controls.Add(new Label { Text = "Use Google Authenticator to protect admin sign-in with an extra layer of security.", AutoSize = true, Margin = new Padding(3, 12, 3, 12) });
-        panel.Controls.Add(new Label { Text = "• Generates a six-digit verification code on your mobile device\n• Supported apps include Google Authenticator and other TOTP apps", AutoSize = true, Tag = "muted", Margin = new Padding(3, 4, 3, 16) });
         enableSecurity.Click += async (_, _) => await Run(EnableAuthenticator);
-        panel.Controls.Add(enableSecurity);
-        panel.Controls.Add(new Label { Text = "SESSION MANAGEMENT", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Margin = new Padding(3, 24, 3, 6) });
-        panel.Controls.Add(new Label { Text = "Sign out your other sessions. Existing access tokens may remain valid until expiry.", AutoSize = true, Tag = "muted" });
         LoadIdlePreference();
         idleLogout.CheckedChanged += (_, _) => SaveIdlePreference();
-        panel.Controls.Add(idleLogout);
-        panel.Controls.Add(new Label { Text = "Unsaved website edits stay in this app until you sign back in.", AutoSize = true, Tag = "muted" });
-        panel.Controls.Add(Button("Revoke all other sessions", async (_, _) => await Run(RevokeOtherSessions)));
-        panel.Controls.Add(new Label { Text = "ADMIN PASSWORD", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Margin = new Padding(3, 24, 3, 6) });
-        panel.Controls.Add(new Label { Text = "Use at least 12 characters including an uppercase letter, number and symbol.", AutoSize = true, Tag = "muted" });
-        panel.Controls.Add(Button("Update password", async (_, _) => await Run(ChangePassword)));
-        securityTab.Controls.Add(panel); return securityTab;
+        var revoke = Button("Revoke all other sessions", async (_, _) => await Run(RevokeOtherSessions));
+        var change = Button("Update password", async (_, _) => await Run(ChangePassword));
+        securityTab.Controls.Add(new SecuritySettingsPanel(securityStatus, enableSecurity, idleLogout, revoke, change));
+        return securityTab;
     }
 
     private void UpdateSecurityStatus()
     {
         securityStatus.Text = client is null ? "Status unavailable" : client.HasVerifiedAuthenticator ? "Enabled" : "Not enabled";
+        securityStatus.ForeColor = client is null ? Color.FromArgb(173, 173, 183) : client.HasVerifiedAuthenticator ? Color.FromArgb(92, 207, 139) : Color.FromArgb(255, 207, 25);
         enableSecurity.Enabled = client is not null && !client.HasVerifiedAuthenticator;
     }
 

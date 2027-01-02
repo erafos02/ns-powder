@@ -29,16 +29,47 @@ internal sealed partial class AdminWindow
     private Task OpenSecurity()
     {
         var current = client ?? throw new InvalidOperationException("Sign in first.");
-        var panel = Column(12); panel.Children.Add(Heading("Security Settings")); panel.Children.Add(Label("Manage administrator authentication."));
-        panel.Children.Add(Heading("TWO-FACTOR AUTHENTICATION (2FA)")); panel.Children.Add(Label(current.HasVerifiedAuthenticator ? "Enabled" : "Not enabled"));
-        panel.Children.Add(Label("Use Google Authenticator or another TOTP app to protect admin sign-in."));
-        var enable = Primary("ENABLE GOOGLE AUTHENTICATOR →"); enable.IsEnabled = !current.HasVerifiedAuthenticator; panel.Children.Add(enable);
+        var panel = Column(14); panel.Margin = new Thickness(24);
+        panel.Children.Add(new TextBlock { Text = "NUTRINSPORTS   /   SETTINGS", Foreground = Brush("#FFCC18"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "Security settings", FontSize = 30, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+        panel.Children.Add(SecurityDescription("Manage administrator authentication and sessions."));
+
+        var auth = Column(9);
+        auth.Children.Add(SecurityCaption("AUTHENTICATION"));
+        auth.Children.Add(Heading("Two-factor authentication (2FA)"));
+        auth.Children.Add(new TextBlock { Text = current.HasVerifiedAuthenticator ? "Enabled" : "Not enabled", Foreground = Brush(current.HasVerifiedAuthenticator ? "#5CCF8B" : "#FFCC18"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        auth.Children.Add(SecurityDescription("Use Google Authenticator to protect admin sign-in with an extra layer of security."));
+        auth.Children.Add(SecurityDescription("• Generates a six-digit code on your mobile device\n• Supports Google Authenticator and other TOTP apps"));
+        var enable = Primary("Enable Google Authenticator"); enable.HorizontalAlignment = HorizontalAlignment.Left;
+        enable.IsEnabled = !current.HasVerifiedAuthenticator; auth.Children.Add(enable);
         enable.Click += async (_, _) => await Run(EnableAuthenticator);
-        panel.Children.Add(Heading("Session Management")); AddIdleSetting(panel); panel.Children.Add(Label("Existing access tokens may remain valid until expiry."));
-        var revoke = Action("Revoke all other sessions"); panel.Children.Add(revoke); revoke.Click += async (_, _) => await Run(async () => { if (!await Confirm("Sign out all other sessions for this account?", "Revoke sessions")) return; await current.RevokeOtherSessions(); await Message("Sessions", "Other sessions were signed out. Existing access tokens may remain valid until expiry."); });
-        panel.Children.Add(Heading("Admin Password")); panel.Children.Add(Label("At least 12 characters, including an uppercase letter, number and symbol.")); var change = Action("Update password"); panel.Children.Add(change); change.Click += async (_, _) => await Run(ChangePassword);
-        workspaceBody.Children.Clear(); workspaceBody.Children.Add(Card(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(24) })); return Task.CompletedTask;
+        panel.Children.Add(Card(auth));
+
+        var sessions = Column(9);
+        sessions.Children.Add(SecurityCaption("SESSION MANAGEMENT"));
+        sessions.Children.Add(Heading("Protect your session"));
+        sessions.Children.Add(SecurityDescription("Sign out your other sessions. Existing access tokens may remain valid until expiry."));
+        AddIdleSetting(sessions);
+        sessions.Children.Add(SecurityDescription("Unsaved website edits stay in this app until you sign back in."));
+        var revoke = Action("Revoke all other sessions"); sessions.Children.Add(revoke);
+        revoke.Click += async (_, _) => await Run(async () => { if (!await Confirm("Sign out all other sessions for this account?", "Revoke sessions")) return; await current.RevokeOtherSessions(); await Message("Sessions", "Other sessions were signed out. Existing access tokens may remain valid until expiry."); });
+        var details = new Grid { ColumnSpacing = 14 };
+        details.ColumnDefinitions.Add(new ColumnDefinition()); details.ColumnDefinitions.Add(new ColumnDefinition());
+        details.Children.Add(Card(sessions));
+
+        var password = Column(9);
+        password.Children.Add(SecurityCaption("ADMIN PASSWORD"));
+        password.Children.Add(Heading("Update your password"));
+        password.Children.Add(SecurityDescription("Use at least 12 characters including an uppercase letter, number and symbol."));
+        var change = Primary("Update password"); change.HorizontalAlignment = HorizontalAlignment.Left; password.Children.Add(change); change.Click += async (_, _) => await Run(ChangePassword);
+        var passwordCard = Card(password); Grid.SetColumn(passwordCard, 1); details.Children.Add(passwordCard);
+        panel.Children.Add(details);
+        workspaceBody.Children.Clear(); workspaceBody.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        return Task.CompletedTask;
     }
+
+    private static TextBlock SecurityCaption(string text) => new() { Text = text, Foreground = Brush("#ADADB7"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    private static TextBlock SecurityDescription(string text) => new() { Text = text, Foreground = Brush("#ADADB7"), FontSize = 13, TextWrapping = TextWrapping.Wrap };
 
     private async Task ChangePassword()
     {
