@@ -27,6 +27,10 @@ internal sealed class CredentialStore(string path, ICredentialProtector protecto
         finally { CryptographicOperations.ZeroMemory(plaintext); }
     }
 
+    public bool HasSavedSignIn => File.Exists(path);
+
+    public byte[] LoadProtected() => File.ReadAllBytes(path);
+
     public SignInDetails? Load() => File.Exists(path) ? Unprotect(File.ReadAllBytes(path)) : null;
 
     public void Save(byte[] protectedData)

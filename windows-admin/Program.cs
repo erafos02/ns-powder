@@ -29,6 +29,12 @@ internal sealed class AdminForm : Form
     private readonly Button recoverMfa = new() { Text = "Lost authenticator? Recover by email", AutoSize = true };
     private readonly CredentialStore credentialStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "sign-in.dat"), new WindowsCredentialProtector());
     private byte[]? protectedSignIn;
+    private bool usingSavedSignIn, signInBusy;
+    private string signedInEmail = "";
+    private Button? passwordReveal;
+    private readonly TabPage overviewTab = new("Overview");
+    private readonly Label overviewSummary = new() { AutoSize = true };
+    private readonly ProgressBar signInProgress = new() { Width = 360, Height = 6, Visible = false, AccessibleName = "Signing in" };
     private readonly Label notice = new() { Width = 105, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
     private readonly Label signedInUser = new() { Width = 145, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
     private readonly Label loginNotice = new() { AutoSize = true, MaximumSize = new Size(360, 0), Tag = "muted" };
@@ -153,7 +159,7 @@ internal sealed class AdminForm : Form
             link.MinimumSize = new Size(360, 38); link.TextAlign = ContentAlignment.MiddleLeft;
             link.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         }
-        card.Controls.Add(login); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
+        card.Controls.Add(login); card.Controls.Add(signInProgress); card.Controls.Add(recoverMfa); card.Controls.Add(forgetSignIn); card.Controls.Add(loginNotice);
         loginScreen.Controls.Add(hero); loginScreen.Controls.Add(card); card.BringToFront();
         void CenterCard()
         {
@@ -178,13 +184,14 @@ internal sealed class AdminForm : Form
         orderAlert.Margin = new Padding(3, 10, 3, 3); bar.Controls.Add(orderAlert);
         orderAlert.Click += async (_, _) => await Run(async () =>
         {
-            orderSearch.Clear(); await LoadOrders(); tabs.SelectedIndex = 3;
+            orderSearch.Clear(); await LoadOrders(); tabs.SelectedIndex = 4;
             if (!directories[orders].SelectFilter("new")) MessageBox.Show(this, "There are no new orders.", "Orders", MessageBoxButtons.OK, MessageBoxIcon.Information);
         });
         bar.Controls.Add(signedInUser);
         var signOutButton = Button("Sign out", async (_, _) => await SignOut()); signOutButton.Margin = new Padding(3, 10, 3, 3);
         bar.Controls.Add(signOutButton);
         tabs.TabPages.Add(ProductsTab()); tabs.TabPages.Add(CategoriesTab()); tabs.TabPages.Add(SlidesTab()); tabs.TabPages.Add(OrdersTab()); tabs.TabPages.Add(PageContentTab()); tabs.TabPages.Add(ContactMethodsTab()); tabs.TabPages.Add(WebsiteTab()); tabs.TabPages.Add(SecurityTab());
+        tabs.TabPages.Insert(0, BuildOverviewTab());
         tabs.SelectedIndexChanged += async (_, _) => {
             if (client is null) return;
             if (tabs.SelectedTab == contentTab && !contentLoaded) await Run(LoadPageContent);
@@ -209,6 +216,7 @@ internal sealed class AdminForm : Form
         foreach (var input in new[] { url, key, email, password }) input.TextChanged += (_, _) => ProtectSignIn();
         encryptSignIn.CheckedChanged += (_, _) => login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
         url.Click += (_, _) => RestoreSignIn();
+        UpdateSavedSignInControls();
         forgetSignIn.Click += (_, _) => ForgetSignIn();
         recoverMfa.Click += async (_, _) => await RecoverAuthenticator();
         FormClosing += (_, e) => { if ((editorDirty || idleDraft is not null) && !ConfirmDiscard()) e.Cancel = true; };
@@ -291,7 +299,7 @@ internal sealed class AdminForm : Form
     }
 
     private PictureBox Logo(int width, int height) => new() { Image = brandLogo, Width = width, Height = height, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 0, 0, 6), AccessibleName = "NutrinSports logo" };
-    private static void LoginField(FlowLayoutPanel panel, string title, TextBox input)
+    private void LoginField(FlowLayoutPanel panel, string title, TextBox input)
     {
         panel.Controls.Add(new Label { Text = title, Width = 360, Height = 21, Margin = new Padding(3, 2, 3, 0) });
         var row = new AuthInputRow();
@@ -304,8 +312,10 @@ internal sealed class AdminForm : Form
         if (canReveal)
         {
             var reveal = new Button { Text = "◉ Show", Width = 66, Height = 28, Margin = Padding.Empty, Tag = "field-action", AccessibleName = $"Show {title}" };
+            passwordReveal = reveal;
             reveal.Click += (_, _) =>
             {
+                if (credentialStore.HasSavedSignIn || signInBusy || usingSavedSignIn) return;
                 input.UseSystemPasswordChar = !input.UseSystemPasswordChar;
                 string action = input.UseSystemPasswordChar ? "Show" : "Hide";
                 reveal.Text = $"◉ {action}"; reveal.AccessibleName = $"{action} {title}";
@@ -458,23 +468,24 @@ internal sealed class AdminForm : Form
     }
     private async Task SignIn()
     {
-        if (!encryptSignIn.Checked || protectedSignIn is null)
+        if (signInBusy || !encryptSignIn.Checked || protectedSignIn is null)
         {
             loginNotice.Text = "Select encrypted local sign-in before signing in.";
             return;
         }
-        if (idleDraft is not null && !idleDraft.MatchesIdentity(url.Text, email.Text))
-        {
-            loginNotice.Text = "Sign in to the previous account to recover its unsaved website edits.";
-            return;
-        }
+        signInBusy = true;
+        UpdateSavedSignInControls();
         login.Enabled = false;
+        signInProgress.Style = ProgressBarStyle.Marquee;
+        signInProgress.Visible = true;
         encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
         loginNotice.Text = "Signing in…";
         try
         {
             var snapshot = protectedSignIn;
             var details = credentialStore.Unprotect(snapshot);
+            if (idleDraft is not null && !idleDraft.MatchesIdentity(details.Url, details.Email))
+                throw new InvalidOperationException("Sign in to the previous account to recover its unsaved website edits.");
             var next = await AdminLogin.Authenticate(details.Url, details.Key, details.Email, details.Password, encryptSignIn.Checked,
                 requestMfaCode: () => Task.FromResult(PromptCode("Authenticator verification", "Enter the six-digit code from Google Authenticator.")));
             try { credentialStore.Save(snapshot); }
@@ -483,13 +494,15 @@ internal sealed class AdminForm : Form
                 next.Dispose();
                 throw new InvalidOperationException("Could not save the encrypted sign-in on this Windows account. Check local storage and try again.");
             }
-            client?.Dispose(); client = next; signedInUser.Text = details.Email; password.Clear(); contentLoaded = false; methodsLoaded = false;
+            client?.Dispose(); client = next; signedInEmail = details.Email; signedInUser.Text = SignInFieldPolicy.MaskEmail(details.Email); password.Clear(); contentLoaded = false; methodsLoaded = false;
             UpdateSecurityStatus(); idleActivity.Reset(); RestoreIdleDraft();
             slideAutoplay.Enabled = slideInterval.Enabled = saveSlideSettings.Enabled = false;
             tabs.Enabled = false;
             loginScreen.Visible = false; workspace.Visible = true;
             AcceptButton = null;
+            tabs.SelectedTab = overviewTab;
             bool openSettings = !client.HasVerifiedAuthenticator && AuthDialogs.ShowSecurityWarning(this) == DialogResult.OK;
+            await LoadOverview();
             try { await Run(async () => { await LoadCategories(); await LoadProducts(); await LoadOrders(); await LoadSlides(); await LoadSlideSettings(); }); }
             finally { tabs.Enabled = true; if (openSettings) tabs.SelectedTab = securityTab; }
         }
@@ -500,7 +513,36 @@ internal sealed class AdminForm : Form
         finally
         {
             encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
-            login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+            signInBusy = false;
+            signInProgress.Visible = false;
+            signInProgress.Style = ProgressBarStyle.Blocks;
+            UpdateSavedSignInControls();
+        }
+    }
+
+    private TabPage BuildOverviewTab()
+    {
+        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(24), AutoScroll = true };
+        panel.Controls.Add(new Label { Text = "Store overview", AutoSize = true, Font = new Font("Segoe UI", 20, FontStyle.Bold) });
+        panel.Controls.Add(overviewSummary);
+        panel.Controls.Add(Button("Refresh overview", async (_, _) => await LoadOverview()));
+        overviewTab.Controls.Add(panel);
+        return overviewTab;
+    }
+
+    private async Task LoadOverview()
+    {
+        if (client is not { } source || overviewSummary.Text == "Loading overview…") return;
+        overviewSummary.Text = "Loading overview…";
+        try
+        {
+            var counts = await source.LoadOverview();
+            if (ReferenceEquals(client, source))
+                overviewSummary.Text = $"Products: {counts.Products}  •  Active: {counts.ActiveProducts}\nCategories: {counts.Categories}\nOrders: {counts.Orders}  •  New: {counts.NewOrders}";
+        }
+        catch
+        {
+            if (ReferenceEquals(client, source)) overviewSummary.Text = "Could not load the overview. Try refreshing.";
         }
     }
 
@@ -560,7 +602,7 @@ internal sealed class AdminForm : Form
             case "Contact methods": await LoadContactMethods(); grid = methodRows; tab = 5; break;
             default: throw new InvalidOperationException("This result is unavailable.");
         }
-        tabs.SelectedIndex = tab;
+        tabs.SelectedIndex = tab + 1;
         if (!directories[grid].RevealRecord(result.Id)) throw new InvalidOperationException("This record is no longer available. Refresh and search again.");
     }
 
@@ -573,7 +615,7 @@ internal sealed class AdminForm : Form
         }
         if (signingOut || (!idle && searching) || (!idle && editorDirty && !ConfirmDiscard())) return;
         if (idle && editorDirty)
-            idleDraft = new IdleDraft(url.Text.Trim(), email.Text.Trim(), folder.Text, currentFile, editor.Text);
+            idleDraft = new IdleDraft(url.Text.Trim(), signedInEmail.Trim(), folder.Text, currentFile, editor.Text);
         if (idle) foreach (Form dialog in OwnedForms) dialog.Close();
         signingOut = true; tabs.Enabled = false; editorDirty = false;
         workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = false;
@@ -585,7 +627,9 @@ internal sealed class AdminForm : Form
         client?.Dispose(); client = null; tabs.Enabled = false; orderAlert.Text = "New orders: —"; orderAlert.Enabled = false;
         foreach (var grid in new[] { products, categories, slides, orders, contentRows, methodRows }) grid.Rows.Clear();
         orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; editorDirty = false;
-        url.Clear(); key.Clear(); email.Clear(); password.Clear(); encryptSignIn.Checked = false;
+        signedInEmail = "";
+        overviewSummary.Text = "";
+        ResetSignInFields();
         workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = true; loginNotice.Text = message; AcceptButton = login; signingOut = false;
     }
 
@@ -614,8 +658,23 @@ internal sealed class AdminForm : Form
         catch { MessageBox.Show(this, "Could not save the idle logout preference on this device.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
+    private void UpdateSavedSignInControls()
+    {
+        bool canReveal = SignInFieldPolicy.CanReveal("Password", credentialStore.HasSavedSignIn || usingSavedSignIn);
+        if (!canReveal || signInBusy) password.UseSystemPasswordChar = true;
+        if (passwordReveal is not null)
+        {
+            passwordReveal.Visible = canReveal;
+            passwordReveal.Enabled = !signInBusy;
+            if (password.UseSystemPasswordChar) { passwordReveal.Text = "◉ Show"; passwordReveal.AccessibleName = "Show Password"; }
+        }
+        url.ReadOnly = key.ReadOnly = email.ReadOnly = password.ReadOnly = usingSavedSignIn;
+        login.Enabled = !signInBusy && encryptSignIn.Checked && protectedSignIn is not null;
+    }
+
     private void ProtectSignIn()
     {
+        if (usingSavedSignIn) return;
         try
         {
             protectedSignIn = credentialStore.Protect(new SignInDetails(url.Text, key.Text, email.Text, password.Text));
@@ -626,19 +685,33 @@ internal sealed class AdminForm : Form
             protectedSignIn = null;
             loginNotice.Text = "Windows could not encrypt the sign-in details. Sign in to Windows and try again.";
         }
-        login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+        UpdateSavedSignInControls();
     }
 
     private void RestoreSignIn()
     {
-        if (url.TextLength != 0 || key.TextLength != 0 || email.TextLength != 0 || password.TextLength != 0) return;
+        if (signInBusy || !credentialStore.HasSavedSignIn || url.TextLength != 0 || key.TextLength != 0 || email.TextLength != 0 || password.TextLength != 0) return;
         try
         {
-            var details = credentialStore.Load();
-            if (details is null) return;
-            url.Text = details.Url; key.Text = details.Key; email.Text = details.Email; password.Text = details.Password;
+            var snapshot = credentialStore.LoadProtected();
+            var details = credentialStore.Unprotect(snapshot);
+            usingSavedSignIn = true;
+            UpdateSavedSignInControls();
+            protectedSignIn = snapshot;
+            url.Text = details.Url; key.Text = details.Key;
+            email.Text = SignInFieldPolicy.MaskEmail(details.Email); password.Text = "••••••••";
+            UpdateSavedSignInControls();
         }
-        catch { loginNotice.Text = "Could not open saved sign-in for this Windows account. Enter the details again."; }
+        catch { loginNotice.Text = "Could not open saved sign-in. Use Forget saved sign-in to start again."; }
+    }
+
+    private void ResetSignInFields()
+    {
+        usingSavedSignIn = false;
+        password.UseSystemPasswordChar = true;
+        url.Clear(); key.Clear(); email.Clear(); password.Clear();
+        encryptSignIn.Checked = false;
+        ProtectSignIn();
     }
 
     private void ForgetSignIn()
@@ -646,8 +719,7 @@ internal sealed class AdminForm : Form
         try
         {
             credentialStore.Delete();
-            url.Clear(); key.Clear(); email.Clear(); password.Clear();
-            encryptSignIn.Checked = false;
+            ResetSignInFields();
             loginNotice.Text = "Saved sign-in removed.";
         }
         catch { loginNotice.Text = "Could not remove the saved sign-in. Check local storage and try again."; }
@@ -767,7 +839,7 @@ internal sealed class AdminForm : Form
         await client!.ChangePassword(next.Text);
         try
         {
-            var updated = credentialStore.Protect(new SignInDetails(url.Text, key.Text, email.Text, next.Text));
+            var updated = credentialStore.Protect(new SignInDetails(url.Text, key.Text, signedInEmail, next.Text));
             credentialStore.Save(updated); protectedSignIn = updated;
             MessageBox.Show(this, "Password updated and encrypted sign-in refreshed.", "Password updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -804,11 +876,13 @@ internal sealed class AdminForm : Form
 
     private async Task RecoverAuthenticator()
     {
-        if (!encryptSignIn.Checked || protectedSignIn is null)
+        if (signInBusy || !encryptSignIn.Checked || protectedSignIn is null)
         {
             loginNotice.Text = "Enter your sign-in details and select encrypted local sign-in first.";
             return;
         }
+        signInBusy = true;
+        UpdateSavedSignInControls();
         encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = login.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = false;
         try
         {
@@ -828,7 +902,8 @@ internal sealed class AdminForm : Form
         finally
         {
             encryptSignIn.Enabled = forgetSignIn.Enabled = recoverMfa.Enabled = url.Enabled = key.Enabled = email.Enabled = password.Enabled = true;
-            login.Enabled = encryptSignIn.Checked && protectedSignIn is not null;
+            signInBusy = false;
+            UpdateSavedSignInControls();
         }
     }
 

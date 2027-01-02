@@ -222,6 +222,15 @@ try
     throw new Exception("Sign-in without encryption consent was accepted.");
 }
 catch (ArgumentException) { Check(!factoryCalled, "Unchecked encryption must not start a session."); }
+Check(!SignInFieldPolicy.CanReveal("Password", hasSavedSignIn: true), "A saved sign-in must disable password reveal.");
+Check(SignInFieldPolicy.MaskEmail("admin@example.test") == "a•••@example.test" &&
+      SignInFieldPolicy.MaskEmail("a@example.test") == "•••@example.test" &&
+      SignInFieldPolicy.MaskEmail("invalid") == "•••", "Masking must always conceal part of the saved address.");
+
+using (var admin = await AdminLogin.Authenticate("https://example.supabase.co", "public-key", "admin@example.com", "password", true,
+    (u, k) => new StoreClient(u, k, new FakeHandler())))
+    Check(await admin.LoadOverview() == (2, 1, 1, 3, 2), "Overview must count all records and distinguish active products and new orders.");
+
 var temporaryDirectory = Path.Combine(Path.GetTempPath(), "nutrin-credentials-test-" + Guid.NewGuid().ToString("N"));
 try
 {
@@ -235,13 +244,13 @@ try
     Check(!File.Exists(path), "Protecting edits must not write credentials before sign-in.");
     store.Save(sealedData);
     Check(!File.ReadAllText(path).Contains("secret-password"), "Only protected bytes may be written.");
-    Check(store.Load() == details, "Saved sign-in details must round-trip.");
+    Check(store.HasSavedSignIn && store.Unprotect(store.LoadProtected()) == details, "Saved sign-in must restore the original email and password from protected bytes.");
     Check(protector.LastPlaintext!.All(b => b == 0), "Temporary plaintext bytes must be cleared after restoration.");
     var replacement = details with { Password = "updated-password" };
     store.Save(store.Protect(replacement));
     Check(store.Load() == replacement, "Successful sign-in must replace the previous details.");
     store.Delete();
-    Check(store.Load() is null, "Forgotten sign-in must not be restored.");
+    Check(!store.HasSavedSignIn && store.Load() is null, "Forgotten sign-in must not be restored.");
 }
 finally { if (Directory.Exists(temporaryDirectory)) Directory.Delete(temporaryDirectory, true); }
 if (args.Length > 0)
@@ -384,6 +393,12 @@ sealed class FakeHandler : HttpMessageHandler
             }
             else if (path.StartsWith("/rest/v1/product_admin_numbers?"))
                 content = "[{\"product_id\":\"11111111-1111-4111-8111-111111111111\",\"product_number\":\"NS-250\"}]";
+            else if (path.StartsWith("/rest/v1/products?select=id,active"))
+                content = """[{"id":1,"active":true},{"id":2,"active":false}]""";
+            else if (path.StartsWith("/rest/v1/categories?select=id&"))
+                content = """[{"id":1}]""";
+            else if (path.StartsWith("/rest/v1/orders?select=id,status"))
+                content = """[{"id":1,"status":"new"},{"id":2,"status":"shipped"},{"id":3,"status":"new"}]""";
             else if (ProductFixture && path.StartsWith("/rest/v1/products?"))
                 content = "[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"name\":\"Whey\"}]";
             else if (path.StartsWith("/storage/v1/object/slides/"))
