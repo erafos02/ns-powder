@@ -33,13 +33,22 @@ internal sealed class DirectoryPanel : TableLayoutPanel
         if (filterValue is not null) { filter.Items.Add(productLayout ? "All Categories" : "All"); filter.SelectedIndex = 0; }
         if (productLayout)
         {
+            heading.Controls.Clear();
+            heading.FlowDirection = FlowDirection.TopDown; heading.WrapContents = false;
+            heading.Controls.Add(new Label { Text = "NUTRINSPORTS   /   CATALOG", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "accent", Margin = new Padding(0, 1, 0, 4) });
+            var titleLine = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Tag = "card", Margin = Padding.Empty };
+            titleLine.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font("Segoe UI", 16F, FontStyle.Bold), Margin = new Padding(0, 0, 10, 0) });
+            summary.Padding = new Padding(0, 7, 0, 0); titleLine.Controls.Add(summary); heading.Controls.Add(titleLine);
+            heading.Controls.Add(new Label { Text = "Manage your store inventory.", AutoSize = true, Tag = "muted", Font = new Font("Segoe UI", 9F), Margin = new Padding(0, 3, 0, 4) });
             RowCount = 4;
             RowStyles.Add(new RowStyle(SizeType.AutoSize)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
             RowStyles.Add(new RowStyle(SizeType.Percent, 100)); RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var header = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "card" };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2, Tag = "card" };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.RowStyles.Add(new RowStyle(SizeType.AutoSize)); header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             actions.Dock = DockStyle.None; actions.Anchor = AnchorStyles.Right; actions.Tag = "card";
-            header.Controls.Add(heading, 0, 0); header.Controls.Add(actions, 1, 0);
+            actions.WrapContents = false; actions.AutoSize = true; actions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            header.Controls.Add(heading, 0, 0); header.Controls.Add(actions, 0, 1);
             var filters = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Padding = new Padding(0, 8, 0, 8), Tag = "card" };
             filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
             search.Dock = DockStyle.Fill; filter.Dock = DockStyle.Fill;
@@ -48,6 +57,7 @@ internal sealed class DirectoryPanel : TableLayoutPanel
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var navigation = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Tag = "card" };
             previous.Text = "‹"; next.Text = "›";
+            previous.AccessibleName = "Previous page"; next.AccessibleName = "Next page";
             navigation.Controls.Add(previous); navigation.Controls.Add(pageNumbers); navigation.Controls.Add(next);
             footer.Controls.Add(pageLabel, 0, 0); footer.Controls.Add(navigation, 1, 0);
             Controls.Add(header, 0, 0); Controls.Add(filters, 0, 1); Controls.Add(grid, 0, 2); Controls.Add(footer, 0, 3);
