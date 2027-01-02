@@ -12,7 +12,7 @@ internal static class AdminTheme
 
     public static void Apply(Control control)
     {
-        control.BackColor = Equals(control.Tag, "card") ? Surface : Equals(control.Tag, "input") ? Input : Background;
+        control.BackColor = Equals(control.Tag, "card") ? Surface : Equals(control.Tag, "input") || Equals(control.Tag, "inset") ? Input : Background;
         control.ForeColor = Equals(control.Tag, "muted") ? Muted : Equals(control.Tag, "accent") ? Yellow : Foreground;
         switch (control)
         {
@@ -43,7 +43,7 @@ internal static class AdminTheme
                 grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(48, 44, 29);
                 grid.DefaultCellStyle.SelectionForeColor = Foreground;
                 grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(31, 31, 36);
-                grid.RowTemplate.Height = 48;
+                grid.RowTemplate.Height = Equals(grid.Tag, "product-grid") ? 58 : 48;
                 break;
             case Label label:
                 label.BackColor = Color.Transparent;

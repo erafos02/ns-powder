@@ -33,7 +33,8 @@ internal sealed class AdminForm : Form
     private string signedInEmail = "";
     private Button? passwordReveal;
     private readonly TabPage overviewTab = new("Overview");
-    private readonly Label overviewSummary = new() { AutoSize = true };
+    private readonly OverviewPanel overview = new();
+    private StoreClient? overviewLoadingFor;
     private readonly ProgressBar signInProgress = new() { Width = 360, Height = 6, Visible = false, AccessibleName = "Signing in" };
     private readonly Label notice = new() { Width = 105, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
     private readonly Label signedInUser = new() { Width = 145, Height = 54, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Tag = "muted" };
@@ -522,28 +523,29 @@ internal sealed class AdminForm : Form
 
     private TabPage BuildOverviewTab()
     {
-        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(24), AutoScroll = true };
-        panel.Controls.Add(new Label { Text = "Store overview", AutoSize = true, Font = new Font("Segoe UI", 20, FontStyle.Bold) });
-        panel.Controls.Add(overviewSummary);
-        panel.Controls.Add(Button("Refresh overview", async (_, _) => await LoadOverview()));
-        overviewTab.Controls.Add(panel);
+        overview.RefreshRequested += async (_, _) => await LoadOverview();
+        overview.ProductsRequested += (_, _) => tabs.SelectedIndex = 1;
+        overview.CategoriesRequested += (_, _) => tabs.SelectedIndex = 2;
+        overview.OrdersRequested += (_, _) => tabs.SelectedIndex = 4;
+        overviewTab.Controls.Add(overview);
         return overviewTab;
     }
 
     private async Task LoadOverview()
     {
-        if (client is not { } source || overviewSummary.Text == "Loading overview…") return;
-        overviewSummary.Text = "Loading overview…";
+        if (client is not { } source || ReferenceEquals(overviewLoadingFor, source)) return;
+        overviewLoadingFor = source;
+        overview.SetLoading();
         try
         {
             var counts = await source.LoadOverview();
-            if (ReferenceEquals(client, source))
-                overviewSummary.Text = $"Products: {counts.Products}  •  Active: {counts.ActiveProducts}\nCategories: {counts.Categories}\nOrders: {counts.Orders}  •  New: {counts.NewOrders}";
+            if (ReferenceEquals(client, source)) overview.SetCounts(counts);
         }
         catch
         {
-            if (ReferenceEquals(client, source)) overviewSummary.Text = "Could not load the overview. Try refreshing.";
+            if (ReferenceEquals(client, source)) overview.SetError();
         }
+        finally { if (ReferenceEquals(overviewLoadingFor, source)) overviewLoadingFor = null; }
     }
 
     private async Task SearchAll()
@@ -628,7 +630,7 @@ internal sealed class AdminForm : Form
         foreach (var grid in new[] { products, categories, slides, orders, contentRows, methodRows }) grid.Rows.Clear();
         orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; editorDirty = false;
         signedInEmail = "";
-        overviewSummary.Text = "";
+        overview.Reset();
         ResetSignInFields();
         workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = true; loginNotice.Text = message; AcceptButton = login; signingOut = false;
     }
@@ -911,34 +913,40 @@ internal sealed class AdminForm : Form
     {
         var tab = new TabPage("Products") { Padding = new Padding(24, 22, 24, 22) };
         var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 650, SplitterWidth = 20 };
-        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        controls.Controls.Add(Button("Refresh", async (_, _) => await Run(LoadProducts)));
-        controls.Controls.Add(Button("New product", (_, _) => { products.ClearSelection(); ClearProduct(); }));
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
+        var refreshProducts = Button("↻  Refresh", async (_, _) => await Run(LoadProducts));
+        var newProduct = Button("+  New product", (_, _) => { products.ClearSelection(); ClearProduct(); });
+        newProduct.Tag = "primary";
+        controls.Controls.Add(refreshProducts); controls.Controls.Add(newProduct);
         var directory = new DirectoryPanel("Product Catalog", products, controls, p => (productCategory.Items.Cast<CategoryChoice>().FirstOrDefault(c => c.Id == p["category_id"]?.ToString())?.Name ?? "No category"), 6, productLayout: true);
         directories[products] = directory;
         AddRowActions(products, DeleteProduct);
-        ConfigureProductGrid(products);
+        ConfigureProductGrid(products); products.Tag = "product-grid";
         products.Columns[0].HeaderText = "PRODUCT NAME"; products.Columns[0].FillWeight = 200;
         products.Columns[1].HeaderText = "PRICE (INR)"; products.Columns[2].HeaderText = "STATUS"; products.Columns[3].HeaderText = "STOCK";
         var edit = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Tag = "card" };
         var form = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Tag = "card" };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        ProductSpan(form, new Label { Text = "Edit Product Details", AutoSize = true, Font = new Font("Segoe UI", 14F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 16) });
+        ProductSpan(form, new Label { Text = "CATALOG   /   PRODUCT DETAILS", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "accent", Margin = new Padding(3, 2, 3, 6) });
+        ProductSpan(form, new Label { Text = "Product details", AutoSize = true, Font = new Font("Segoe UI", 17F, FontStyle.Bold), Margin = new Padding(3, 0, 3, 2) });
+        ProductSpan(form, new Label { Text = "Create or update an item in your store.", AutoSize = true, Font = new Font("Segoe UI", 9F), Tag = "muted", Margin = new Padding(3, 2, 3, 12) });
+        ProductSpan(form, new Label { Text = "PRODUCT INFORMATION", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "muted", Margin = new Padding(3, 6, 3, 2) });
         detail.Multiline = true; detail.Height = 65; detail.ScrollBars = ScrollBars.Vertical;
         ProductField(form, "Product Name", name); ProductField(form, "Product Number", productNumber); ProductField(form, "Description", detail);
         ProductPair(form, "Price (INR)", price, "Original Price (Optional)", originalPrice);
         ProductField(form, "Stock Quantity (Optional)", stock);
-        ProductSpan(form, new Label { Text = "Product Image (Optional)", AutoSize = true, Margin = new Padding(3, 10, 3, 4) });
-        var imageBlock = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "card", Margin = new Padding(3, 0, 3, 4) };
+        ProductSpan(form, new Label { Text = "PRODUCT IMAGE", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "muted", Margin = new Padding(3, 14, 3, 4) });
+        var imageBlock = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Tag = "inset", Padding = new Padding(10), Margin = new Padding(3, 0, 3, 4) };
         imageBlock.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115)); imageBlock.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var imageControls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Tag = "card" };
+        var imageControls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Tag = "inset" };
         imageControls.Controls.Add(productImageInfo);
         imageControls.Controls.Add(new Label { Text = "Recommended: 1200 × 1200 px (square)\nJPG, PNG or WebP • Max 10 MB • Up to 16 MP\nImages fit without cropping.", AutoSize = true, MaximumSize = new Size(330, 0), Tag = "muted", Margin = new Padding(3, 4, 3, 5) });
-        var imageButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Tag = "card" };
+        var imageButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Tag = "inset" };
         imageButtons.Controls.Add(Button("Choose Image", async (_, _) => await Run(ChooseProductImage)));
         imageButtons.Controls.Add(Button("Remove Image", (_, _) => ResetProductImage()));
         imageControls.Controls.Add(imageButtons);
         imageBlock.Controls.Add(productPreview, 0, 0); imageBlock.Controls.Add(imageControls, 1, 0); ProductSpan(form, imageBlock);
+        ProductSpan(form, new Label { Text = "STORE VISIBILITY", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "muted", Margin = new Padding(3, 13, 3, 2) });
         ProductField(form, "Category", productCategory); ProductSpan(form, active);
         var save = Button("Save Product", async (_, _) => await Run(SaveProduct));
         var delete = Button("Delete Product", async (_, _) => await Run(DeleteProduct));
