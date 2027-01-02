@@ -24,6 +24,7 @@
     <Compile Include="../RecoveryCodeLogic.cs" Link="RecoveryCodeLogic.cs" />
     <Compile Include="../SignInFieldPolicy.cs" Link="SignInFieldPolicy.cs" />
     <Compile Include="../StoreClient.cs" Link="StoreClient.cs" />
+    <Compile Include="../WebsiteTextDocument.cs" Link="WebsiteTextDocument.cs" />
     <Compile Include="AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
