@@ -28,14 +28,14 @@ internal sealed partial class AdminWindow
     {
         if (client is null || busy) return;
         busy = true;
-        if (siteDirty && siteFolder is not null && siteText is not null) idleDraft = new IdleDraft(url.Password.Trim(), email.Text.Trim(), siteFolder, siteFile, siteText);
+        if (siteDirty && siteFolder is not null && siteText is not null) idleDraft = new IdleDraft(url.Password.Trim(), signedInEmail.Trim(), siteFolder, siteFile, siteText);
         siteFolder = siteFile = siteText = null; siteDirty = false;
         var previous = client; client = null;
-        url.Password = key.Password = password.Password = ""; email.Text = ""; encrypt.IsChecked = false;
+        signedInEmail = ""; ResetSignInFields();
         ShowSignIn(); string message = "Signed out after 30 minutes of inactivity.";
         try { await previous.SignOutCurrent(); }
         catch { message = "Signed out locally. The server session could not be revoked; its token may remain valid until expiry."; }
-        finally { previous.Dispose(); busy = false; Protect(); notice.Text = message; }
+        finally { previous.Dispose(); busy = false; SetLoginEnabled(true); notice.Text = message; }
     }
 
     private void AddIdleSetting(Panel panel)

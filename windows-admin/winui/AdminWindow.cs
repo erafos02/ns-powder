@@ -21,6 +21,9 @@ internal sealed partial class AdminWindow : Window
     private readonly Button signIn = Primary("SIGN IN TO DASHBOARD →");
     private readonly CredentialStore credentials = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NutrinSports", "sign-in.dat"), new WindowsCredentialProtector());
     private byte[]? protectedDetails;
+    private bool usingSavedSignIn;
+    private string signedInEmail = "";
+    private readonly ProgressRing signInProgress = new() { Width = 18, Height = 18, Foreground = Brush("#101013") };
     private StoreClient? client;
     private bool busy;
     private bool fullScreen;
@@ -91,16 +94,23 @@ internal sealed partial class AdminWindow : Window
         forget.Click += (_, _) => Forget();
         recover.Click += async (_, _) => await Recover();
         Protect();
+        SetLoginEnabled(!busy);
     }
 
     private void SetLoginEnabled(bool enabled)
     {
         if (loginPanel is null) return;
         foreach (var element in loginPanel.Children) if (element is Control control) control.IsEnabled = enabled;
+        email.IsReadOnly = usingSavedSignIn;
+        if (usingSavedSignIn) url.IsEnabled = key.IsEnabled = password.IsEnabled = false;
+        password.PasswordRevealMode = enabled && SignInFieldPolicy.CanReveal("Password", credentials.HasSavedSignIn || usingSavedSignIn)
+            ? PasswordRevealMode.Peek : PasswordRevealMode.Hidden;
+        signIn.IsEnabled = enabled && encrypt.IsChecked == true && protectedDetails is not null;
     }
 
     private void Protect()
     {
+        if (usingSavedSignIn) { signIn.IsEnabled = !busy && encrypt.IsChecked == true && protectedDetails is not null; return; }
         try { protectedDetails = credentials.Protect(new SignInDetails(url.Password, key.Password, email.Text, password.Password)); notice.Text = ""; }
         catch { protectedDetails = null; notice.Text = "Windows could not encrypt the sign-in details."; }
         signIn.IsEnabled = encrypt.IsChecked == true && protectedDetails is not null && !busy;
@@ -108,15 +118,51 @@ internal sealed partial class AdminWindow : Window
 
     private void Restore()
     {
-        if (url.Password.Length != 0 || key.Password.Length != 0 || email.Text.Length != 0 || password.Password.Length != 0) return;
-        try { var d = credentials.Load(); if (d is null) return; url.Password = d.Url; key.Password = d.Key; email.Text = d.Email; password.Password = d.Password; }
-        catch { notice.Text = "Could not open saved sign-in for this Windows account. Enter the details again."; }
+        if (busy || !credentials.HasSavedSignIn || url.Password.Length != 0 || key.Password.Length != 0 || email.Text.Length != 0 || password.Password.Length != 0) return;
+        try
+        {
+            var snapshot = credentials.LoadProtected();
+            var details = credentials.Unprotect(snapshot);
+            usingSavedSignIn = true;
+            protectedDetails = snapshot;
+            password.PasswordRevealMode = PasswordRevealMode.Hidden;
+            url.Password = details.Url; key.Password = details.Key;
+            email.Text = SignInFieldPolicy.MaskEmail(details.Email); password.Password = "••••••••";
+            SetLoginEnabled(true);
+        }
+        catch { notice.Text = "Could not open saved sign-in. Use Forget saved sign-in to start again."; }
+    }
+
+    private void ResetSignInFields()
+    {
+        usingSavedSignIn = false;
+        password.PasswordRevealMode = PasswordRevealMode.Hidden;
+        url.Password = key.Password = password.Password = ""; email.Text = ""; encrypt.IsChecked = false;
+        Protect();
+        SetLoginEnabled(!busy);
     }
 
     private void Forget()
     {
-        try { credentials.Delete(); url.Password = key.Password = password.Password = ""; email.Text = ""; encrypt.IsChecked = false; notice.Text = "Saved sign-in removed."; }
+        try { credentials.Delete(); ResetSignInFields(); notice.Text = "Saved sign-in removed."; }
         catch { notice.Text = "Could not remove saved sign-in."; }
+    }
+
+    private void ShowSignInProgress(bool loading)
+    {
+        signInProgress.IsActive = loading;
+        if (loading)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            content.Children.Add(signInProgress);
+            content.Children.Add(Label("Signing in…"));
+            signIn.Content = content;
+        }
+        else
+        {
+            if (signIn.Content is StackPanel content) content.Children.Clear();
+            signIn.Content = "SIGN IN TO DASHBOARD →";
+        }
     }
 
     private async Task<string?> AskCode(string title, string message)
@@ -130,7 +176,7 @@ internal sealed partial class AdminWindow : Window
     private async Task SignIn()
     {
         if (busy || encrypt.IsChecked != true || protectedDetails is null) return;
-        busy = true; signIn.IsEnabled = false; SetLoginEnabled(false);
+        busy = true; SetLoginEnabled(false); ShowSignInProgress(true);
         try
         {
             var snapshot = protectedDetails; var details = credentials.Unprotect(snapshot);
@@ -140,12 +186,13 @@ internal sealed partial class AdminWindow : Window
             client?.Dispose(); client = next; password.Password = "";
             if (idleDraft is not null) { siteFolder = idleDraft.Folder; siteFile = idleDraft.File; siteText = idleDraft.Content; siteDirty = true; idleDraft = null; }
             lastActivity = Environment.TickCount64;
-            ShowWorkspace(details.Email);
-            try { await OpenProducts(); } catch (Exception ex) { await Message("Product catalog", ex.Message); }
+            signedInEmail = details.Email;
+            ShowWorkspace(SignInFieldPolicy.MaskEmail(details.Email));
+            await OpenOverview();
             if (!client.HasVerifiedAuthenticator) await Message("Secure your account", "Google Authenticator is not enabled. Open Settings to add two-factor authentication.");
         }
         catch (Exception ex) { notice.Text = ex.Message; }
-        finally { busy = false; SetLoginEnabled(true); signIn.IsEnabled = encrypt.IsChecked == true && protectedDetails is not null; }
+        finally { ShowSignInProgress(false); busy = false; SetLoginEnabled(true); }
         await RefreshOrderAlert();
     }
 

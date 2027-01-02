@@ -35,7 +35,15 @@ The Windows app manages Supabase products and orders and edits the website sourc
 
 <!-- coderabbit-ai-generated-section:v1:b4bcd322af07f294931ff0b423c25782169e37fdcaeaf251a9934b150f42ddb9 -->
 
-4. Start the app and enter the project URL, **public anon key**, administrator email and password. The URL and anon key are masked on screen and have no reveal control; the password can be shown if needed. Do not use the service-role or secret key. Select **Encrypt and save sign-in on this Windows account** before signing in. After a successful administrator sign-in, the details are saved locally using Windows Data Protection for the current Windows user. On the next launch, click the empty Supabase URL field to restore them, then select the checkbox and sign in. Use **Forget saved sign-in** to remove them. Anyone using the same Windows account can restore the saved details. Internet access is required for database administration.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f3a3f0e57bb2be47574d6bfb2a754402bb2fdafcf6fd3eac419119f6a6f4deec -->
+
+4. Start the app and enter the project URL, **public anon key**, administrator email and password. The URL and anon key are always masked. The password can be shown only when no sign-in is saved. Select **Encrypt and save sign-in on this Windows account**, then sign in. A loading indicator runs while sign-in is in progress. After successful admin sign-in, Windows Data Protection saves the credentials, including the email, for the current Windows user. Click the empty Supabase URL field next time to restore the saved sign-in. The app shows a partially masked email and keeps the saved password hidden. To enter a different account or replace outdated credentials, choose **Forget saved sign-in**. Anyone using the same Windows account can use the saved credentials to attempt sign-in.
+
+After signing in, **Overview** shows product, category and order counts, including active products and new orders. Select **Refresh overview** to load the current totals.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

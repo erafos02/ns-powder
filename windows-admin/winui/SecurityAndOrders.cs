@@ -47,7 +47,7 @@ internal sealed partial class AdminWindow
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         if (next.Password != confirm.Password || !PasswordPolicy.IsValid(next.Password)) throw new ArgumentException("Passwords must match and contain at least 12 characters, an uppercase letter, number and symbol.");
         await client!.ChangePassword(next.Password);
-        try { credentials.Save(credentials.Protect(new SignInDetails(url.Password, key.Password, email.Text, next.Password))); }
+        try { credentials.Save(credentials.Protect(new SignInDetails(url.Password, key.Password, signedInEmail, next.Password))); }
         catch { try { credentials.Delete(); } catch { } await Message("Password updated", "Saved sign-in could not be refreshed. Sign in with the new password next time."); return; }
         await Message("Password updated", "Password and encrypted sign-in updated.");
     }

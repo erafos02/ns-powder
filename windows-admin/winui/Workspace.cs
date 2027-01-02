@@ -41,10 +41,11 @@ internal sealed partial class AdminWindow
         actions.Children.Add(Label(user));
         var restore = Action("F11 Full screen"); restore.Click += (_, _) => ToggleFullScreen(); actions.Children.Add(restore);
         var exit = Action("Close"); exit.Click += (_, _) => Close(); actions.Children.Add(exit);
-        var logout = Action("Sign out"); logout.Click += async (_, _) => { if (busy || (siteDirty && !await ConfirmDiscardSite())) return; string message = "Signed out."; try { if (client is not null) await client.SignOutCurrent(); } catch { message = "Signed out locally. The server session could not be revoked; its token may remain valid until expiry."; } client?.Dispose(); client = null; siteFolder = siteFile = siteText = null; siteDirty = false; url.Password = key.Password = password.Password = ""; email.Text = ""; encrypt.IsChecked = false; ShowSignIn(); notice.Text = message; }; actions.Children.Add(logout);
+        var logout = Action("Sign out"); logout.Click += async (_, _) => { if (busy || (siteDirty && !await ConfirmDiscardSite())) return; string message = "Signed out."; try { if (client is not null) await client.SignOutCurrent(); } catch { message = "Signed out locally. The server session could not be revoked; its token may remain valid until expiry."; } client?.Dispose(); client = null; siteFolder = siteFile = siteText = null; siteDirty = false; signedInEmail = ""; ResetSignInFields(); ShowSignIn(); notice.Text = message; }; actions.Children.Add(logout);
         Grid.SetColumn(actions, 1); header.Children.Add(actions); layout.Children.Add(header);
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(20, 5, 20, 5), Background = Brush("#151519") };
         void Tab(string name, Func<Task> open) { var button = Action(name); button.Click += async (_, _) => await Run(open); nav.Children.Add(button); }
+        Tab("Overview", OpenOverview);
         Tab("Products", OpenProducts);
         Tab("Categories", () => OpenDirectory("categories"));
         Tab("Slides", () => OpenDirectory("slides"));
@@ -55,6 +56,27 @@ internal sealed partial class AdminWindow
         Tab("Settings", OpenSecurity);
         Grid.SetRow(nav, 1); layout.Children.Add(nav); Grid.SetRow(workspaceBody, 2); layout.Children.Add(workspaceBody); root.Children.Add(layout);
 
+    }
+
+    private async Task OpenOverview()
+    {
+        if (client is not { } current) return;
+        var panel = Column(16);
+        panel.Margin = new Thickness(24);
+        panel.Children.Add(Heading("Store overview"));
+        var summary = Label("Loading overview…");
+        panel.Children.Add(summary);
+        var refresh = Action("Refresh overview");
+        refresh.Click += async (_, _) => await Run(OpenOverview);
+        panel.Children.Add(refresh);
+        workspaceBody.Children.Clear();
+        workspaceBody.Children.Add(new ScrollViewer { Content = Card(panel) });
+        try
+        {
+            var counts = await current.LoadOverview();
+            summary.Text = $"Products: {counts.Products}  •  Active: {counts.ActiveProducts}\nCategories: {counts.Categories}\nOrders: {counts.Orders}  •  New: {counts.NewOrders}";
+        }
+        catch { summary.Text = "Could not load the overview. Try refreshing."; }
     }
 
     private async Task RefreshOrderAlert()

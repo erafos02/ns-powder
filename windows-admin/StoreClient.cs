@@ -187,6 +187,15 @@ internal sealed class StoreClient : IDisposable
         return objectName;
     }
 
+    public async Task<(int Products, int ActiveProducts, int Categories, int Orders, int NewOrders)> LoadOverview()
+    {
+        var products = await GetAll("products", "select=id,active&order=id.asc");
+        var categories = await GetAll("categories", "select=id&order=id.asc");
+        var orders = await GetAll("orders", "select=id,status&order=id.asc");
+        return (products.Count, products.Count(row => (bool?)row["active"] == true),
+            categories.Count, orders.Count, orders.Count(row => row["status"]?.ToString() == "new"));
+    }
+
     public async Task<List<JsonObject>> GetAll(string table, string query)
     {
         const int pageSize = 100;
