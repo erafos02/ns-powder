@@ -6,3 +6,6 @@ windows-admin/core/obj/
 windows-admin/publish/
 tests/WindowsAdmin/bin/
 tests/WindowsAdmin/obj/
+
+windows-admin/winui/bin/
+windows-admin/winui/obj/
