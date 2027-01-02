@@ -10,6 +10,20 @@ static void Check(bool condition, string message) { if (!condition) throw new Ex
 const string TestSetupSecret = "JBSWY3DPEHPK3PXP";
 const string TestSetupUri = "otpauth://totp/NutrinSports%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=NutrinSports";
 
+// Opening and editing website files must preserve their original line endings.
+foreach (var original in new[] { "", "one", "one\ntwo\n", "one\r\ntwo\r\n", "one\rtwo\r", "first\nsecond\r\nthird\rfour" })
+{
+    var document = new WebsiteTextDocument(original);
+    Check(document.GetText(document.DisplayText) == original, "Opening a website file must preserve every line ending.");
+}
+var mixedDocument = new WebsiteTextDocument("first\nsecond\r\nthird\rfour");
+mixedDocument.Update(mixedDocument.DisplayText.Replace("second", "SECOND"));
+Check(mixedDocument.GetText(mixedDocument.DisplayText) == "first\nSECOND\r\nthird\rfour", "Editing a line must retain its neighboring line endings.");
+mixedDocument.Update(mixedDocument.DisplayText.Replace("third", "third\r\ninserted"));
+Check(mixedDocument.GetText(mixedDocument.DisplayText) == "first\nSECOND\r\nthird\ninserted\rfour", "Inserted lines must use the file's original newline style.");
+mixedDocument.Update(mixedDocument.DisplayText.Replace("SECOND\r\n", ""));
+Check(mixedDocument.GetText(mixedDocument.DisplayText) == "first\nthird\ninserted\rfour", "Deleting a line must preserve the other lines' endings.");
+
 var draft = new IdleDraft("https://project.supabase.co", "admin@example.test", "folder", "index.html", "unsaved");
 Check(draft.MatchesIdentity("https://project.supabase.co/", "ADMIN@example.test") && !draft.MatchesIdentity("https://other.supabase.co", "admin@example.test") && !draft.MatchesIdentity("https://project.supabase.co", "other@example.test"), "Idle drafts must only be restored to the same project and account.");
 var pathDraft = new IdleDraft("https://example.test/ProjectA", "admin@example.test", "folder", null, "unsaved");

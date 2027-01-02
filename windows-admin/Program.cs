@@ -123,6 +123,9 @@ internal sealed class AdminForm : Form
     private readonly TextBox editor = new() { Multiline = true, AcceptsTab = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, 10) };
     private bool editorDirty, changingFile;
     private string? currentFile;
+    private WebsiteTextDocument? websiteDocument;
+    private readonly Label websiteCurrentFile = new() { AutoSize = true, Font = new Font("Segoe UI", 11F, FontStyle.Bold), Text = "No file selected" };
+    private readonly Label websiteSaveStatus = new() { AutoSize = true, Tag = "muted", Text = "Choose a website folder and file." };
     private static readonly string[] SiteFiles = ["index.html", "about.html", "products.html", "contact.html", "checkout.html", "account.html", "styles.css", "script.js", "slideshow.js", "page-content.js", "contact-methods.js", "catalog.js", "checkout.js", "account.js", "supabase-config.js"];
 
     public AdminForm()
@@ -617,7 +620,7 @@ internal sealed class AdminForm : Form
         }
         if (signingOut || (!idle && searching) || (!idle && editorDirty && !ConfirmDiscard())) return;
         if (idle && editorDirty)
-            idleDraft = new IdleDraft(url.Text.Trim(), signedInEmail.Trim(), folder.Text, currentFile, editor.Text);
+            idleDraft = new IdleDraft(url.Text.Trim(), signedInEmail.Trim(), folder.Text, currentFile, websiteDocument?.GetText(editor.Text) ?? editor.Text);
         if (idle) foreach (Form dialog in OwnedForms) dialog.Close();
         signingOut = true; tabs.Enabled = false; editorDirty = false;
         workspace.Visible = false; loginScreen.Visible = true; loginScreen.Enabled = false;
@@ -628,7 +631,7 @@ internal sealed class AdminForm : Form
         SetEditorPreview(categoryPreview, "categories", null); SetEditorPreview(slidePreview, "slides", null); ResetProductImage();
         client?.Dispose(); client = null; tabs.Enabled = false; orderAlert.Text = "New orders: —"; orderAlert.Enabled = false;
         foreach (var grid in new[] { products, categories, slides, orders, contentRows, methodRows }) grid.Rows.Clear();
-        orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; editorDirty = false;
+        orderDetail.Clear(); editor.Clear(); folder.Clear(); currentFile = null; websiteDocument = null; editorDirty = false; UpdateWebsiteStatus();
         signedInEmail = "";
         overview.Reset();
         ResetSignInFields();
@@ -640,8 +643,9 @@ internal sealed class AdminForm : Form
         if (idleDraft is null) return;
         var draft = idleDraft;
         folder.Text = draft.Folder; ReloadWebsiteTree();
-        changingFile = true; file.SelectedItem = draft.File; editor.Text = draft.Content; changingFile = false;
-        currentFile = draft.File; editorDirty = true; SyncWebsiteTree(); idleDraft = null;
+        websiteDocument = new WebsiteTextDocument(draft.Content);
+        changingFile = true; file.SelectedItem = draft.File; editor.Text = websiteDocument.DisplayText; changingFile = false;
+        currentFile = draft.File; editorDirty = true; SyncWebsiteTree(); UpdateWebsiteStatus(); idleDraft = null;
         notice.Text = "Unsaved website edits restored.";
     }
     private void LoadIdlePreference()
@@ -1514,29 +1518,53 @@ internal sealed class AdminForm : Form
 
     private TabPage WebsiteTab()
     {
-        var tab = new TabPage("Website files");
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8) };
-        controls.Controls.Add(new Label { Text = "Website folder:", AutoSize = true, Padding = new Padding(0, 7, 0, 0) }); controls.Controls.Add(folder);
-        controls.Controls.Add(Button("Choose folder", (_, _) => ChooseFolder()));
-        controls.Controls.Add(file); controls.Controls.Add(Button("Save file", (_, _) => SaveFile()));
-        controls.Controls.Add(Button("Open folder", (_, _) => { if (Directory.Exists(folder.Text)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder.Text) { UseShellExecute = true }); }));
-        controls.Controls.Add(new Label { Text = "Changes are saved locally. Deploy the website to publish them.", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+        var tab = new TabPage("Website files") { Padding = new Padding(24, 20, 24, 20) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 88)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var heading = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        heading.Controls.Add(new Label { Text = "NUTRINSPORTS   /   WEBSITE FILES", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "accent", Margin = new Padding(2, 2, 2, 4) });
+        heading.Controls.Add(new Label { Text = "Website files", AutoSize = true, Font = new Font("Segoe UI", 20F, FontStyle.Bold), Margin = Padding.Empty });
+        heading.Controls.Add(new Label { Text = "Edit the website files on this computer.", AutoSize = true, Tag = "muted", Font = new Font("Segoe UI", 9F), Margin = new Padding(2, 2, 2, 0) });
+        layout.Controls.Add(heading, 0, 0);
+        var toolbarCard = new ProductCardPanel { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 0, 14) };
+        var toolbar = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(14, 10, 14, 10), Tag = "card" };
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.Controls.Add(new Label { Text = "WEBSITE FOLDER", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "muted", Margin = new Padding(3, 0, 3, 5) }, 0, 0);
+        folder.Dock = DockStyle.Fill; folder.AccessibleName = "Website folder"; toolbar.Controls.Add(folder, 0, 1);
+        var folderActions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Tag = "card", Anchor = AnchorStyles.Right };
+        folderActions.Controls.Add(Button("Choose folder", (_, _) => ChooseFolder()));
+        folderActions.Controls.Add(Button("Open folder", (_, _) => { if (Directory.Exists(folder.Text)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder.Text) { UseShellExecute = true }); }));
+        toolbar.Controls.Add(folderActions, 1, 1);
+        var localNote = new Label { Text = "Save changes locally, then deploy through your hosting provider.", AutoSize = true, Tag = "muted", Margin = new Padding(3, 7, 3, 0) };
+        toolbar.Controls.Add(localNote, 0, 2); toolbar.SetColumnSpan(localNote, 2); toolbarCard.Controls.Add(toolbar); layout.Controls.Add(toolbarCard, 0, 1);
+
         file.Items.AddRange(SiteFiles);
         file.SelectedIndexChanged += (_, _) => { OpenFile(); SyncWebsiteTree(); };
-        websiteFiles.AfterSelect += (_, e) =>
-        {
-            if (!changingTree && e.Node?.Tag is string selected) { file.SelectedItem = selected; SyncWebsiteTree(); }
-        };
-        editor.TextChanged += (_, _) => { if (!changingFile) editorDirty = true; };
-        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 260, FixedPanel = FixedPanel.Panel1 };
-        var treePanel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(12), Tag = "card" };
-        treePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); treePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        treePanel.Controls.Add(new Label { Text = "Files & Assets", AutoSize = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold), Padding = new Padding(0, 4, 0, 12) }, 0, 0);
-        treePanel.Controls.Add(websiteFiles, 0, 1);
-        split.Panel1.Controls.Add(treePanel); split.Panel2.Controls.Add(editor);
-        layout.Controls.Add(controls, 0, 0); layout.Controls.Add(split, 0, 1); tab.Controls.Add(layout); return tab;
+        websiteFiles.AfterSelect += (_, e) => { if (!changingTree && e.Node?.Tag is string selected) { file.SelectedItem = selected; SyncWebsiteTree(); } };
+        editor.TextChanged += (_, _) => { if (!changingFile) { websiteDocument?.Update(editor.Text); editorDirty = true; } UpdateWebsiteStatus(); };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Width = 1100, SplitterDistance = 245, SplitterWidth = 16, FixedPanel = FixedPanel.Panel1 };
+        var treePanel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, Padding = new Padding(14), Tag = "card" };
+        treePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); treePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); treePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        treePanel.Controls.Add(new Label { Text = "FILES & ASSETS", AutoSize = true, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Tag = "accent", Margin = new Padding(3, 2, 3, 6) }, 0, 0);
+        treePanel.Controls.Add(new Label { Text = "Website files", AutoSize = true, Font = new Font("Segoe UI", 13F, FontStyle.Bold), Margin = new Padding(3, 0, 3, 10) }, 0, 1);
+        treePanel.Controls.Add(websiteFiles, 0, 2);
+        var treeCard = new ProductCardPanel(); treeCard.Controls.Add(treePanel); split.Panel1.Controls.Add(treeCard);
+        var editorPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(14), Tag = "card" };
+        editorPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); editorPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); editorPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var editorHeader = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Padding = new Padding(0, 0, 0, 10), Tag = "card" };
+        editorHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); editorHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210)); editorHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        editorHeader.Controls.Add(websiteCurrentFile, 0, 0); file.Dock = DockStyle.Fill; file.AccessibleName = "Select website file"; editorHeader.Controls.Add(file, 1, 0);
+        editorHeader.Controls.Add(Button("Save file", (_, _) => SaveFile()), 2, 0);
+        editorPanel.Controls.Add(editorHeader, 0, 0); editorPanel.Controls.Add(editor, 0, 1);
+        websiteSaveStatus.Margin = new Padding(3, 10, 3, 0); editorPanel.Controls.Add(websiteSaveStatus, 0, 2);
+        var editorCard = new ProductCardPanel(); editorCard.Controls.Add(editorPanel); split.Panel2.Controls.Add(editorCard);
+        layout.Controls.Add(split, 0, 2); tab.Controls.Add(layout); return tab;
+    }
+    private void UpdateWebsiteStatus()
+    {
+        websiteCurrentFile.Text = currentFile ?? "No file selected";
+        websiteSaveStatus.Text = currentFile is null ? "Choose a website folder and file." : editorDirty ? "Unsaved changes" : "File saved locally";
     }
     private bool ConfirmDiscard() => MessageBox.Show(this, "Discard unsaved website file changes?", "Unsaved changes", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
     private void ChooseFolder()
@@ -1546,7 +1574,7 @@ internal sealed class AdminForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (!File.Exists(Path.Combine(dialog.SelectedPath, "index.html")) || !File.Exists(Path.Combine(dialog.SelectedPath, "catalog.js")))
         { MessageBox.Show(this, "Choose the folder containing index.html and catalog.js."); return; }
-        folder.Text = dialog.SelectedPath; currentFile = null; editorDirty = false;
+        folder.Text = dialog.SelectedPath; currentFile = null; websiteDocument = null; editorDirty = false; UpdateWebsiteStatus();
         ReloadWebsiteTree();
         if (file.SelectedIndex == -1) file.SelectedIndex = 0; else OpenFile();
     }
@@ -1574,8 +1602,9 @@ internal sealed class AdminForm : Form
         try
         {
             var content = File.ReadAllText(Path.Combine(folder.Text, selected));
-            changingFile = true; editor.Text = content; changingFile = false;
-            currentFile = selected; editorDirty = false;
+            var document = new WebsiteTextDocument(content);
+            changingFile = true; editor.Text = document.DisplayText; changingFile = false;
+            websiteDocument = document; currentFile = selected; editorDirty = false; UpdateWebsiteStatus();
         }
         catch (Exception ex)
         {
@@ -1586,7 +1615,7 @@ internal sealed class AdminForm : Form
     private void SaveFile()
     {
         if (currentFile is null || string.IsNullOrEmpty(folder.Text)) { MessageBox.Show(this, "Choose a website folder and file first."); return; }
-        try { File.WriteAllText(Path.Combine(folder.Text, currentFile), editor.Text, new UTF8Encoding(false)); editorDirty = false; notice.Text = "File saved locally. Deploy to publish."; }
+        try { File.WriteAllText(Path.Combine(folder.Text, currentFile), websiteDocument?.GetText(editor.Text) ?? editor.Text, new UTF8Encoding(false)); editorDirty = false; UpdateWebsiteStatus(); notice.Text = "File saved locally. Deploy to publish."; }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save file"); }
     }
 }
